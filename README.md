@@ -40,6 +40,16 @@ You can see which tasks are available after installation by running
 more information on a specific task e.g. what parameters it takes, you can run
 `task [task name] --summary`.
 
+`ddev task` passes arguments to Task as you type them, so quote them as in any
+other shell command:
+
+```sh
+ddev task drupal:install -- --site-name="Example site"
+```
+
+The older form, with the whole command in one string
+(`ddev task "composer:lock-diff from=HEAD~1"`), still works.
+
 Your `Taskfile.yml` can be validated with JSON Schema:
 ```
 curl -O https://taskfile.dev/schema.json

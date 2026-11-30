@@ -70,3 +70,24 @@ jobs:
 
       - name: Ensure task if available
         run: ddev task --help
+
+      - name: Test ddev task arguments
+        run: |
+          cat > args.Taskfile.yml <<'EOF'
+          version: '3'
+          tasks:
+            args:
+              silent: true
+              cmds:
+                - printf '[%s]' {{.CLI_ARGS}}
+          EOF
+          expected="[sqlq][SELECT uid FROM users_field_data WHERE name = 'admin']"
+          # Separate arguments, as in any other shell command.
+          actual=$(ddev task -t args.Taskfile.yml args -- sqlq "SELECT uid FROM users_field_data WHERE name = 'admin'")
+          echo "$actual"
+          test "$actual" = "$expected"
+          # The older form, with the whole command in one string.
+          actual=$(ddev task "-t args.Taskfile.yml args -- sqlq \"SELECT uid FROM users_field_data WHERE name = 'admin'\"")
+          echo "$actual"
+          test "$actual" = "$expected"
+          rm args.Taskfile.yml
