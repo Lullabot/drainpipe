@@ -64,8 +64,12 @@ jobs:
           ddev composer require acquia/drupal-recommended-settings
 
           # Install ourselves.
-          ddev composer require lullabot/drainpipe --with-all-dependencies
+          # Robo 5.2.1-5.2.3 break Drush on Drupal 10; unpin once consolidation/robo#1197 is fixed.
+          ddev composer require lullabot/drainpipe "consolidation/robo:5.1.*" --with-all-dependencies
           ddev restart
+
+          # Drainpipe blocks install.php and update.php in .htaccess.
+          grep -q "BEGIN Drainpipe protected web paths" docroot/.htaccess
 
           # Acquia recommended settings before DDEV settings.
           sed -i '/\/\/ Automatically generated include for settings managed by ddev./i require DRUPAL_ROOT . \
@@ -73,7 +77,7 @@ jobs:
             docroot/sites/default/settings.php
 
           # Add Acquia tasks to the Taskfile.
-          yq -i '.includes.acquia="./vendor/lullabot/drainpipe/tasks/acquia.yml"' Taskfile.yml
+          yq -i '.includes.acquia = {"taskfile": "./vendor/lullabot/drainpipe/tasks/acquia.yml", "optional": true}' Taskfile.yml
 
           # Add Acquia deploy tasks
           # this is not an automated process

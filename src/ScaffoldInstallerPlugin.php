@@ -75,10 +75,93 @@ class ScaffoldInstallerPlugin implements PluginInterface, EventSubscriberInterfa
      */
     public static function getSubscribedEvents()
     {
+        // protectWebPaths() runs at a low priority so it edits .htaccess
+        // after drupal/core-composer-scaffold has (re)written it.
         return [
-            ScriptEvents::POST_INSTALL_CMD => 'onPostInstallCmd',
-            ScriptEvents::POST_UPDATE_CMD => 'onPostUpdateCmd',
+            ScriptEvents::POST_INSTALL_CMD => [
+                ['onPostInstallCmd', 0],
+                ['protectWebPaths', -100],
+            ],
+            ScriptEvents::POST_UPDATE_CMD => [
+                ['onPostUpdateCmd', 0],
+                ['protectWebPaths', -100],
+            ],
         ];
+    }
+
+    /**
+     * Blocks web access to install.php and update.php on Acquia.
+     *
+     * Adds a managed block to the web root .htaccess file. Set
+     * extra.drainpipe.protected-web-paths to false to opt out, which also
+     * removes a previously added block.
+     */
+    public function protectWebPaths(Event $event): void
+    {
+        if (!$this->hasAnyAcquiaConfig()) {
+            return;
+        }
+
+        $webRoot = rtrim($this->extra['drupal-scaffold']['locations']['web-root'] ?? 'web', '/');
+        $htaccessPath = "./$webRoot/.htaccess";
+        if (!is_file($htaccessPath)) {
+            $this->io->warning("🪠 [Drainpipe] $htaccessPath not found; could not block web access to install.php and update.php.");
+            return;
+        }
+
+        $contents = file_get_contents($htaccessPath);
+        if ($contents === false) {
+            $this->io->warning("🪠 [Drainpipe] Could not read $htaccessPath; install.php and update.php are not blocked.");
+            return;
+        }
+        $enabled = $this->protectedWebPathsEnabled();
+        $updated = $enabled
+            ? ProtectedWebPaths::applyToHtaccess($contents)
+            : ProtectedWebPaths::removeFromHtaccess($contents);
+
+        if ($updated !== $contents) {
+            if (file_put_contents($htaccessPath, $updated) === false) {
+                $this->io->warning("🪠 [Drainpipe] Could not write $htaccessPath; install.php and update.php protection was not updated.");
+                return;
+            }
+            $this->io->write($enabled
+                ? "🪠 [Drainpipe] Blocked web access to install.php and update.php in $htaccessPath"
+                : "🪠 [Drainpipe] Removed install.php and update.php protection from $htaccessPath");
+        }
+    }
+
+    /**
+     * Returns false if the project opted out of protected web paths.
+     *
+     * The opt-out is a top-level drainpipe key, not under 'acquia', because
+     * extra.drainpipe.acquia enables Acquia support (and its scaffold files)
+     * and the setting also silences the Pantheon warning.
+     */
+    private function protectedWebPathsEnabled(): bool
+    {
+        return ($this->extra['drainpipe']['protected-web-paths'] ?? true) !== false;
+    }
+
+    /**
+     * Returns true if the project is configured for Acquia hosting.
+     */
+    private function hasAnyAcquiaConfig(): bool
+    {
+        if (isset($this->extra['drainpipe']['acquia'])) {
+            return true;
+        }
+        if (!empty($this->extra['drainpipe']['github']['acquia'])) {
+            return true;
+        }
+        $bitbucket = $this->extra['drainpipe']['bitbucket'] ?? [];
+        if (is_array($bitbucket)) {
+            foreach ($bitbucket as $pipeline) {
+                if (is_string($pipeline) && str_starts_with($pipeline, 'Acquia')) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -493,6 +576,42 @@ EOT;
         if (!file_exists('./pantheon.yml')) {
             $fs->copy("$scaffoldPath/pantheon/pantheon.yml", './pantheon.yml');
         }
+        else {
+            $this->warnMissingPantheonProtectedPaths();
+        }
+    }
+
+    /**
+     * Warns when an existing pantheon.yml doesn't protect the installer paths.
+     *
+     * Existing pantheon.yml files are never modified; recommend the protected
+     * paths instead. Pantheon merges the upstream's protected paths with the
+     * site's unless pantheon.yml sets protected_web_paths_override.
+     */
+    private function warnMissingPantheonProtectedPaths(): void
+    {
+        if (!$this->protectedWebPathsEnabled()) {
+            return;
+        }
+        try {
+            $upstream = is_file('./pantheon.upstream.yml') ? (array) Yaml::parseFile('./pantheon.upstream.yml') : [];
+            $site = (array) Yaml::parseFile('./pantheon.yml');
+        }
+        catch (\Exception $e) {
+            // Leave pantheon.yml validation to Pantheon.
+            return;
+        }
+        $missing = ProtectedWebPaths::missingPantheonPaths($upstream, $site);
+        if (empty($missing)) {
+            return;
+        }
+        $message = "🪠 [Drainpipe] pantheon.yml does not protect these paths from web access. Add them under 'protected_web_paths': " .
+            implode(', ', $missing) . '.';
+        if (ProtectedWebPaths::pantheonOverridesUpstream($site)) {
+            $message .= " pantheon.yml sets 'protected_web_paths_override: true', so paths from pantheon.upstream.yml are not applied.";
+        }
+        $message .= ' To silence this warning, set extra.drainpipe.protected-web-paths to false.';
+        $this->io->warning($message);
     }
 
     /**
@@ -769,7 +888,7 @@ EOT;
         }
         $updated = preg_replace(
             '/^(includes:[ \t]*\n)/m',
-            "$1  pantheon: ./vendor/lullabot/drainpipe/tasks/pantheon.yml\n",
+            "$1  pantheon:\n    taskfile: ./vendor/lullabot/drainpipe/tasks/pantheon.yml\n    optional: true\n",
             $taskfileContent
         );
         if ($updated !== null && $updated !== $taskfileContent) {
@@ -778,7 +897,7 @@ EOT;
         } else {
             $this->io->warning(
                 "🪠 [Drainpipe] Could not auto-inject 'pantheon' include into Taskfile.yml. " .
-                "Add 'pantheon: ./vendor/lullabot/drainpipe/tasks/pantheon.yml' under 'includes:' manually."
+                "Add 'pantheon' under 'includes:' manually, with 'taskfile: ./vendor/lullabot/drainpipe/tasks/pantheon.yml' and 'optional: true'."
             );
         }
     }
@@ -812,7 +931,7 @@ EOT;
             if (!str_contains($taskfileContent, 'bitbucket:')) {
                 $updated = preg_replace(
                     '/^(includes:[ \t]*\n)/m',
-                    "$1  bitbucket: ./vendor/lullabot/drainpipe/tasks/bitbucket.yml\n",
+                    "$1  bitbucket:\n    taskfile: ./vendor/lullabot/drainpipe/tasks/bitbucket.yml\n    optional: true\n",
                     $taskfileContent
                 );
                 if ($updated !== null && $updated !== $taskfileContent) {
@@ -821,7 +940,7 @@ EOT;
                 } else {
                     $this->io->warning(
                         "🪠 [Drainpipe] Could not auto-inject 'bitbucket' include into Taskfile.yml. " .
-                        "Add 'bitbucket: ./vendor/lullabot/drainpipe/tasks/bitbucket.yml' under 'includes:' manually."
+                        "Add 'bitbucket' under 'includes:' manually, with 'taskfile: ./vendor/lullabot/drainpipe/tasks/bitbucket.yml' and 'optional: true'."
                     );
                 }
             }

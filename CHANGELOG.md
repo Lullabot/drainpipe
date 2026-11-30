@@ -1,5 +1,48 @@
 # Changelog
 
+## [6.5.0](https://github.com/Lullabot/drainpipe/compare/v6.4.1...v6.5.0) (2026-11-30)
+
+
+### Features
+
+* **security:** block web access to install.php and update.php ([#1399](https://github.com/Lullabot/drainpipe/issues/1399)) ([7c22bec](https://github.com/Lullabot/drainpipe/commit/7c22bec5d1d0f52a298fa09dea6007bb4391fcad))
+
+
+### Bug Fixes
+
+* **ddev:** pass ddev task arguments unchanged with ExecRaw ([#1405](https://github.com/Lullabot/drainpipe/issues/1405)) ([a8dd07f](https://github.com/Lullabot/drainpipe/commit/a8dd07fcb2f14c84562b7c1231243600a62de825))
+* **test:** run front-end linters as binaries and support FRONTEND_DIRS ([#1374](https://github.com/Lullabot/drainpipe/issues/1374)) ([b5d0293](https://github.com/Lullabot/drainpipe/commit/b5d0293b5eea465aab8505f4ad1e9b5673410727))
+
+## [6.4.1](https://github.com/Lullabot/drainpipe/compare/v6.4.0...v6.4.1) (2026-11-26)
+
+
+### Bug Fixes
+
+* **snapshot:** reduce disk usage when staging snapshots ([#1373](https://github.com/Lullabot/drainpipe/issues/1373)) ([9853811](https://github.com/Lullabot/drainpipe/commit/98538115ebe3269906740e6fcf51affcef838b10))
+
+## [6.4.0](https://github.com/Lullabot/drainpipe/compare/v6.3.1...v6.4.0) (2026-11-26)
+
+
+### Features
+
+* **sass:** add support for Single Directory Components and enhance compilation process ([#1381](https://github.com/Lullabot/drainpipe/issues/1381)) ([db9a9f2](https://github.com/Lullabot/drainpipe/commit/db9a9f23f732638bf217dd47c6ef02790ef774ee))
+
+
+### Bug Fixes
+
+* **security:** pin and verify checksums for Terminus, Acquia CLI and yq downloads ([#1384](https://github.com/Lullabot/drainpipe/issues/1384)) ([2d58944](https://github.com/Lullabot/drainpipe/commit/2d589440271e4aba8cf8b2619386f899bdbe8a40))
+* **vendor:** make vendor includes in Taskfile optional for better flexibility ([#1387](https://github.com/Lullabot/drainpipe/issues/1387)) ([5009346](https://github.com/Lullabot/drainpipe/commit/50093465297170f39f9d6118c5e4a0759cec5cfb))
+
+## [6.3.1](https://github.com/Lullabot/drainpipe/compare/v6.3.0...v6.3.1) (2026-11-16)
+
+
+### Bug Fixes
+
+* **ci:** drop issues permission from the release-please app token ([#1379](https://github.com/Lullabot/drainpipe/issues/1379)) ([f456602](https://github.com/Lullabot/drainpipe/commit/f4566026b067e782075627b462e022cbb175c593))
+* **ci:** make CI checks fail when they should and run WebDriver tests ([#1375](https://github.com/Lullabot/drainpipe/issues/1375)) ([64fac1b](https://github.com/Lullabot/drainpipe/commit/64fac1bb0635b372c072869f79b9d5feba76eece))
+* pin Robo 5.1 in CI tests and update Pantheon and PHPUnit scaffolds ([#1382](https://github.com/Lullabot/drainpipe/issues/1382)) ([eb04491](https://github.com/Lullabot/drainpipe/commit/eb044910eed05095317ea09ba6505b74b01f52ac))
+* **tests:** explain why Drupal 10 WebDriver tests are skipped ([#1377](https://github.com/Lullabot/drainpipe/issues/1377)) ([467ea6a](https://github.com/Lullabot/drainpipe/commit/467ea6a5e8c4839a83d8bfe211f997700f8d9e83))
+
 ## [6.3.0](https://github.com/Lullabot/drainpipe/compare/v6.2.1...v6.3.0) (2026-11-10)
 
 

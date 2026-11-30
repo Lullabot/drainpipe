@@ -40,6 +40,16 @@ You can see which tasks are available after installation by running
 more information on a specific task e.g. what parameters it takes, you can run
 `task [task name] --summary`.
 
+`ddev task` passes arguments to Task as you type them, so quote them as in any
+other shell command:
+
+```sh
+ddev task drupal:install -- --site-name="Example site"
+```
+
+The older form, with the whole command in one string
+(`ddev task "composer:lock-diff from=HEAD~1"`), still works.
+
 Your `Taskfile.yml` can be validated with JSON Schema:
 ```
 curl -O https://taskfile.dev/schema.json
@@ -192,6 +202,49 @@ the following:
     deps: [sass:watch, javascript:watch]
   ```
 
+### Single Directory Components
+
+[Single Directory Components](https://www.drupal.org/docs/develop/theming-drupal/using-single-directory-components)
+(SDC) load the CSS file that sits next to their `*.component.yml` file. Drainpipe
+can find the sources in your components and compile them in place, so they don't
+need to be listed one by one in `DRAINPIPE_SASS`.
+
+- Make sure `@lullabot/drainpipe-sass` is up to date. `task sass:compile` fails
+  with an error if the installed version doesn't support `DRAINPIPE_SDC`.
+- Add `DRAINPIPE_SDC` to the `vars` section of `Taskfile.yml` with the
+  directories to scan (use `docroot` instead of `web` if that's your docroot)
+  ```
+  vars:
+    DRAINPIPE_SDC: |
+      web/themes/custom
+      web/modules/custom
+  ```
+- Every file inside a `components` directory is compiled to a `.css` file next
+  to it:
+
+  | Source                                         | Compiled to                               |
+  |------------------------------------------------|-------------------------------------------|
+  | `components/my_component/my_component.scss`    | `components/my_component/my_component.css` |
+  | `components/my_component/my_component.pcss.css` | `components/my_component/my_component.css` |
+
+  `.scss` files are compiled with Sass and PostCSS. Sass partials (files starting
+  with `_`) are only compiled as part of the files that `@use` them.
+  `.pcss.css` files (the convention used by Drupal core) are plain CSS processed
+  only with PostCSS, for projects that don't use Sass.
+- Both kinds of source get Autoprefixer and, with `task sass:compile`, are
+  minified with cssnano. `task sass:watch` writes unminified output and picks up
+  new components without restarting.
+- `DRAINPIPE_SDC` and `DRAINPIPE_SASS` can be used together. If a file is listed
+  in `DRAINPIPE_SASS`, that mapping takes precedence.
+- Commit the sources and ignore the compiled files, e.g. in `.gitignore`:
+  ```
+  web/themes/custom/*/components/**/*.css
+  web/themes/custom/*/components/**/*.css.map
+  !web/themes/custom/*/components/**/*.pcss.css
+  ```
+  If some components use plain `.css` files that are not compiled, ignore only
+  the compiled files of the components that have a source.
+
 ## JavaScript Compilation
 
 JavaScript bundling support is via [esbuild](https://esbuild.github.io/).
@@ -237,11 +290,45 @@ All the below static code analysis tests can be run with `task test:static`
 | Test Type | Task Command             | Description                                                                                                                                                                                                                                                            |
 |-----------|--------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Security  | task test:security       | Runs security checks for composer packages against the [FriendsOfPHP Security Advisory Database](https://github.com/FriendsOfPHP/security-advisories) and Drupal core and contributed modules against [Drupal's Security Advisories](https://www.drupal.org/security). |
-| Lint      | task test:lint           | - YAML lint on `.yml` files in the `web` directory<br />- Twig lint on files in `web/modules`, `web/profiles`, and `web/themes`<br />- `composer validate`<br />These cannot currently be customised. See [#9](https://github.com/Lullabot/drainpipe-dev/issues/9).    |
+| Lint      | task test:lint           | - YAML lint on `.yml` files in the `web` directory (`YAML_DIRS`)<br />- Twig lint on files in `web/modules/custom`, `web/profiles`, and `web/themes/custom` (`TWIG_DIRS`)<br />- `composer validate`<br />- Prettier, Stylelint and ESLint in each front-end directory (`FRONTEND_DIRS`). See [Front-end Linting](#front-end-linting). |
 | PHPStan   | task test:phpstan        | Runs [PHPStan](https://phpstan.org/) with [mglaman/phpstan-drupal](https://github.com/mglaman/phpstan-drupal) on `web/modules/custom`, `web/themes/custom`, and `web/sites` at level 6.                                                                                 |
 | PHPUnit   | task test:phpunit:static | Runs Unit tests in `web/modules/custom/**/tests/src/Unit` and `test/phpunit/**/Unit`                                                                                                                                                                                   |
 | PHPCS     | task test:phpcs          | Runs PHPCS with Drupal coding standards provided by [Coder module](https://www.drupal.org/project/coder                                                                                                                                                                |
 
+
+#### Front-end Linting
+
+`task test:lint` and `task test:autofix` run front-end linters in each
+directory listed in `FRONTEND_DIRS` (space-separated, default `.`, the
+repository root). Each tool runs from inside that directory, so config files are
+looked up there:
+
+| Tool      | Runs when this file exists in the directory                                                                  |
+|-----------|--------------------------------------------------------------------------------------------------------------|
+| Prettier  | `.prettierrc.json`                                                                                           |
+| Stylelint | `.stylelintrc.json`                                                                                          |
+| ESLint    | `eslint.config.{js,mjs,cjs,ts,mts,cts}` or `.eslintrc.{json,js,cjs,yml,yaml}` (lint only, not autofix)        |
+
+The package manager is detected from a `yarn.lock` or `package-lock.json` in
+the directory or any parent up to the repository root, so a theme that is a
+workspace of a root `package.json` works. Tools are run as binaries with
+`yarn exec --` / `npm exec --no --`, so a `package.json` script with the same name
+(e.g. `"prettier": "prettier -w ."`) is never invoked instead. Skipped tools
+are reported in the output.
+
+If your front-end toolchain lives in a theme, set `FRONTEND_DIRS` on the `test`
+include in your `Taskfile.yml`:
+
+```yaml
+includes:
+  test:
+    taskfile: ./vendor/lullabot/drainpipe-dev/tasks/test.yml
+    optional: true
+    vars:
+      FRONTEND_DIRS: web/themes/custom/mytheme
+```
+
+or pass it on the command line: `task test:lint FRONTEND_DIRS="web/themes/custom/mytheme"`.
 
 #### PHPStan Baseline for Existing Codebases
 
@@ -307,10 +394,16 @@ Runs PHPUnit tests in:
 You will need to make sure you have a working Drupal site before you're
 able to run these.
 
+`FunctionalJavascript` tests need a Selenium 4 Chrome service. The scaffolded
+`phpunit.xml` expects it at `http://chrome:4444`; change `MINK_DRIVER_ARGS_WEBDRIVER`
+there if yours is elsewhere. Drupal 10's WebDriver client does not work with Selenium 4,
+so on Drupal 10 skip these tests or run them against chromedriver directly.
+
 ### Autofix
 
-`task test:autofix` attempts to autofix any issues discovered by tests.
-Currently, this is just fixing PHPCS errors with PHPCBF.
+`task test:autofix` attempts to autofix any issues discovered by tests: PHPCS
+errors with PHPCBF, Twig with twig-cs-fixer, and Prettier and Stylelint
+(`--write` / `--fix`) in each front-end directory.
 
 ## Hosting Provider Integration
 
@@ -364,13 +457,24 @@ format as `.gitignore`, e.g.
 This folder can then be deployed to a remote service either as an archive, or
 pushed to a git remote with `task deploy:git`.
 
+Snapshots never copy `.git` directories or files, and paths excluded by
+`.drainpipeignore` (such as `node_modules`, `.yarn`, or `.ddev`) are skipped
+while the project is copied, so they don't use temporary disk space. This uses
+`rsync` when it is installed. Without `rsync`, only top-level excluded paths are
+skipped during the copy. The output is the same either way.
+
+`task snapshot:directory` and `task snapshot:archive` require `bash`. Alpine-based
+images don't include it by default, so install it first, e.g. `apk add bash`.
+
 ### Pantheon
 
 Pantheon specific tasks are contained in [`tasks/pantheon.yml`](tasks/pantheon.yml).
 When any Pantheon CI configuration is present in `composer.json`, Drainpipe automatically adds the following to your `Taskfile.yml`'s `includes` section. You can also add it manually:
 ```yml
 includes:
-  pantheon: ./vendor/lullabot/drainpipe/tasks/pantheon.yml
+  pantheon:
+    taskfile: ./vendor/lullabot/drainpipe/tasks/pantheon.yml
+    optional: true
 ```
 |                          |                                                                             |
 |--------------------------|-----------------------------------------------------------------------------|
@@ -398,6 +502,23 @@ ddev ssh
 terminus site:upstream:set [site_name] empty
 ```
 
+The scaffolded `pantheon.yml` blocks web access to the Drupal installer and
+`update.php` with [`protected_web_paths`](https://docs.pantheon.io/pantheon-yml#protected-web-paths),
+as recommended in [Securing the installer](https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal/securing-the-installer-installphp).
+Run database updates with `drush updatedb` (or `task drupal:update`) instead.
+Drainpipe never modifies an existing `pantheon.yml`, but it warns when these
+paths are missing:
+```yml
+protected_web_paths:
+  - /core/install.php
+  - /install.php
+  - /update.php
+```
+Paths listed in `pantheon.upstream.yml` count too, unless `pantheon.yml` sets
+`protected_web_paths_override: true`. To silence the warning, set
+`extra.drainpipe.protected-web-paths` to `false` (see
+[Protected web paths](#protected-web-paths)).
+
 #### Pantheon Systems: Drupal Integrations
 
 `pantheon-systems/drupal-integrations` is a package that provides essential Pantheon functionality. It is strongly recommended to install it.
@@ -412,7 +533,9 @@ Acquia specific tasks are contained in [`tasks/acquia.yml`](tasks/acquia.yml).
 Add the following to your `Taskfile.yml`'s `includes` section to use them:
 ```yml
 includes:
-  acquia: ./vendor/lullabot/drainpipe/tasks/acquia.yml
+  acquia:
+    taskfile: ./vendor/lullabot/drainpipe/tasks/acquia.yml
+    optional: true
 ```
 |                        |                                                                                                                                                                |
 |------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -427,6 +550,30 @@ To enable auto configuration of Acquia Cloud settings:
         "acquia": {
             "settings": true
         },
+    }
+}
+```
+
+#### Protected web paths
+
+When Acquia is configured (`extra.drainpipe.acquia`, or Acquia GitHub Actions
+or Bitbucket Pipelines), Drainpipe adds a managed block to the top of the web
+root `.htaccess` that returns 403 for `/core/install.php`, `/install.php` and
+`/update.php`, as recommended in [Securing the installer](https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal/securing-the-installer-installphp).
+Run database updates with `drush updatedb` (or `task drupal:update`) instead.
+
+The block is re-applied after `drupal/core-composer-scaffold` rewrites
+`.htaccess` on every `composer install` and `composer update`. Running
+`composer drupal:scaffold` on its own removes it until the next install.
+
+To opt out, set `protected-web-paths` to `false`. On Acquia this removes an
+existing block, and on Pantheon it silences the missing-paths warning. The
+setting goes directly under `extra.drainpipe`, not under `acquia`, so opting out
+doesn't enable Acquia support:
+```json
+"extra": {
+    "drainpipe": {
+        "protected-web-paths": false
     }
 }
 ```
@@ -1383,7 +1530,9 @@ Tugboat specific tasks are contained in [`tasks/tugboat.yml`](tasks/tugboat.yml)
 Add the following to your `Taskfile.yml`'s `includes` section to use them:
 ```yml
 includes:
-  tugboat: ./vendor/lullabot/drainpipe/tasks/tugboat.yml
+  tugboat:
+    taskfile: ./vendor/lullabot/drainpipe/tasks/tugboat.yml
+    optional: true
 ```
 | Task | Action | Usage |
 |---|---|---|
