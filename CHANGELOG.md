@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.5.1](https://github.com/Lullabot/drainpipe/compare/v6.5.0...v6.5.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **security:** consolidate Security and Composer-Audit jobs to reduce duplication ([#1378](https://github.com/Lullabot/drainpipe/issues/1378)) ([8690c78](https://github.com/Lullabot/drainpipe/commit/8690c780d0559058ca3c414cfae634fea7aea095))
+
 ## [6.5.0](https://github.com/Lullabot/drainpipe/compare/v6.4.1...v6.5.0) (2026-11-30)
 
 
