@@ -3,7 +3,16 @@ version: '3'
 vars:
   # Copies the current directory to a staging directory, skipping .git and
   # paths excluded by .drainpipeignore. See scripts/snapshot-stage.sh.
-  STAGE_DIRECTORY: bash {{ shellQuote .TASKFILE_DIR }}/../scripts/snapshot-stage.sh .
+  #
+  # This var must not use TASKFILE_DIR: in an included Taskfile, older Task
+  # releases (for example 3.35) fail to template it in top-level vars, and
+  # resolve it to the root Taskfile's directory elsewhere. Each task sets
+  # STAGE_SCRIPT_DIR to TASKFILE_DIR in its cmds, and this falls back to the
+  # Composer install path when the script is not there.
+  STAGE_DIRECTORY: |-
+    STAGE_SCRIPT="$STAGE_SCRIPT_DIR/../scripts/snapshot-stage.sh"
+    if [ ! -f "$STAGE_SCRIPT" ]; then STAGE_SCRIPT=./vendor/lullabot/drainpipe/scripts/snapshot-stage.sh; fi
+    bash "$STAGE_SCRIPT" .
   PREPARE_DIRECTORY: |
     # Never let an inherited Git environment target another repository.
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
@@ -38,7 +47,9 @@ tasks:
         directory=<file>   Write the archive to <file>
     cmds:
       - if [ -e {{ shellQuote (.directory | default "") }} ] || [ "" == {{ shellQuote (.directory | default "") }} ]; then echo "Please provide a path to a directory that does not yet exist" && exit 1; fi
-      - '{{ .STAGE_DIRECTORY }} {{ shellQuote .directory }}'
+      - |
+        STAGE_SCRIPT_DIR={{ shellQuote .TASKFILE_DIR }}
+        {{ .STAGE_DIRECTORY }} {{ shellQuote .directory }}
       - |
         cd {{ shellQuote .directory }}
         {{ .PREPARE_DIRECTORY }}
@@ -68,6 +79,7 @@ tasks:
         TMP_DIR=$(mktemp -d)
         # Remove the staging directory on success and on failure.
         trap 'rm -rf "$TMP_DIR"' EXIT
+        STAGE_SCRIPT_DIR={{ shellQuote .TASKFILE_DIR }}
         {{ .STAGE_DIRECTORY }} "$TMP_DIR"
         cd "$TMP_DIR"
         {{ .PREPARE_DIRECTORY }}
