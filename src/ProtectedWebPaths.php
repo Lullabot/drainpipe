@@ -38,7 +38,7 @@ final class ProtectedWebPaths
             self::HTACCESS_BEGIN,
             '# Managed by lullabot/drainpipe. Deny web access to the Drupal installer',
             '# and update.php. Run database updates with `drush updatedb` instead.',
-            '# Opt out with extra.drainpipe.acquia.protected-web-paths: false.',
+            '# Opt out with extra.drainpipe.protected-web-paths: false.',
             '<IfModule mod_rewrite.c>',
             '  RewriteEngine on',
             '  RewriteRule ^(core/)?(install|update)\.php(/|$) - [F]',
@@ -71,22 +71,38 @@ final class ProtectedWebPaths
     /**
      * Returns protected paths missing from parsed Pantheon YAML files.
      *
-     * Pass pantheon.upstream.yml and pantheon.yml; Pantheon protects the
-     * union of their protected_web_paths.
+     * Pantheon protects the union of the protected_web_paths in
+     * pantheon.upstream.yml and pantheon.yml, unless pantheon.yml sets
+     * protected_web_paths_override: true, in which case only the site's own
+     * paths apply.
      *
-     * @param array<mixed> ...$pantheonYmls
+     * @see https://docs.pantheon.io/pantheon-yml#protected-web-paths
+     *
+     * @param array<mixed> $upstreamYml Parsed pantheon.upstream.yml, or [].
+     * @param array<mixed> $siteYml Parsed pantheon.yml, or [].
      *
      * @return string[]
      */
-    public static function missingPantheonPaths(array ...$pantheonYmls): array
+    public static function missingPantheonPaths(array $upstreamYml, array $siteYml): array
     {
+        $sources = self::pantheonOverridesUpstream($siteYml) ? [$siteYml] : [$upstreamYml, $siteYml];
         $configured = [];
-        foreach ($pantheonYmls as $pantheonYml) {
+        foreach ($sources as $pantheonYml) {
             $paths = $pantheonYml['protected_web_paths'] ?? [];
             if (is_array($paths)) {
                 $configured = array_merge($configured, $paths);
             }
         }
         return array_values(array_diff(self::PATHS, $configured));
+    }
+
+    /**
+     * Returns true if pantheon.yml replaces the upstream's protected paths.
+     *
+     * @param array<mixed> $siteYml Parsed pantheon.yml.
+     */
+    public static function pantheonOverridesUpstream(array $siteYml): bool
+    {
+        return ($siteYml['protected_web_paths_override'] ?? false) === true;
     }
 }

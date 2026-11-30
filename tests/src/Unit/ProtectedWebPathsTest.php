@@ -76,11 +76,11 @@ class ProtectedWebPathsTest extends TestCase
 
     public function testMissingPantheonPaths(): void
     {
-        $this->assertSame(ProtectedWebPaths::PATHS, ProtectedWebPaths::missingPantheonPaths([]));
-        $this->assertSame(['/install.php', '/update.php'], ProtectedWebPaths::missingPantheonPaths([
+        $this->assertSame(ProtectedWebPaths::PATHS, ProtectedWebPaths::missingPantheonPaths([], []));
+        $this->assertSame(['/install.php', '/update.php'], ProtectedWebPaths::missingPantheonPaths([], [
             'protected_web_paths' => ['/core/install.php', '/private'],
         ]));
-        $this->assertSame([], ProtectedWebPaths::missingPantheonPaths([
+        $this->assertSame([], ProtectedWebPaths::missingPantheonPaths([], [
             'protected_web_paths' => ProtectedWebPaths::PATHS,
         ]));
         // Paths split across pantheon.upstream.yml and pantheon.yml.
@@ -88,6 +88,35 @@ class ProtectedWebPathsTest extends TestCase
             ['protected_web_paths' => ['/core/install.php', '/install.php']],
             ['protected_web_paths' => ['/update.php']],
         ));
-        $this->assertSame(ProtectedWebPaths::PATHS, ProtectedWebPaths::missingPantheonPaths());
+        // All paths in pantheon.upstream.yml only.
+        $this->assertSame([], ProtectedWebPaths::missingPantheonPaths(
+            ['protected_web_paths' => ProtectedWebPaths::PATHS],
+            [],
+        ));
+    }
+
+    public function testMissingPantheonPathsHonorsOverride(): void
+    {
+        // protected_web_paths_override discards the upstream's paths.
+        $this->assertSame(['/core/install.php', '/install.php'], ProtectedWebPaths::missingPantheonPaths(
+            ['protected_web_paths' => ['/core/install.php', '/install.php']],
+            ['protected_web_paths_override' => true, 'protected_web_paths' => ['/update.php']],
+        ));
+        $this->assertSame([], ProtectedWebPaths::missingPantheonPaths(
+            [],
+            ['protected_web_paths_override' => true, 'protected_web_paths' => ProtectedWebPaths::PATHS],
+        ));
+        // Only a literal true enables the override.
+        $this->assertSame([], ProtectedWebPaths::missingPantheonPaths(
+            ['protected_web_paths' => ProtectedWebPaths::PATHS],
+            ['protected_web_paths_override' => false],
+        ));
+    }
+
+    public function testPantheonOverridesUpstream(): void
+    {
+        $this->assertTrue(ProtectedWebPaths::pantheonOverridesUpstream(['protected_web_paths_override' => true]));
+        $this->assertFalse(ProtectedWebPaths::pantheonOverridesUpstream(['protected_web_paths_override' => false]));
+        $this->assertFalse(ProtectedWebPaths::pantheonOverridesUpstream([]));
     }
 }

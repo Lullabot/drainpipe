@@ -469,6 +469,10 @@ protected_web_paths:
   - /install.php
   - /update.php
 ```
+Paths listed in `pantheon.upstream.yml` count too, unless `pantheon.yml` sets
+`protected_web_paths_override: true`. To silence the warning, set
+`extra.drainpipe.protected-web-paths` to `false` (see
+[Protected web paths](#protected-web-paths)).
 
 #### Pantheon Systems: Drupal Integrations
 
@@ -515,14 +519,16 @@ Run database updates with `drush updatedb` (or `task drupal:update`) instead.
 
 The block is re-applied after `drupal/core-composer-scaffold` rewrites
 `.htaccess` on every `composer install` and `composer update`. Running
-`composer drupal:scaffold` on its own removes it until the next install. To
-opt out (this also removes an existing block):
+`composer drupal:scaffold` on its own removes it until the next install.
+
+To opt out, set `protected-web-paths` to `false`. On Acquia this removes an
+existing block, and on Pantheon it silences the missing-paths warning. The
+setting goes directly under `extra.drainpipe`, not under `acquia`, so opting out
+doesn't enable Acquia support:
 ```json
 "extra": {
     "drainpipe": {
-        "acquia": {
-            "protected-web-paths": false
-        }
+        "protected-web-paths": false
     }
 }
 ```

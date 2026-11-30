@@ -93,8 +93,8 @@ class ScaffoldInstallerPlugin implements PluginInterface, EventSubscriberInterfa
      * Blocks web access to install.php and update.php on Acquia.
      *
      * Adds a managed block to the web root .htaccess file. Set
-     * extra.drainpipe.acquia.protected-web-paths to false to opt out, which
-     * also removes a previously added block.
+     * extra.drainpipe.protected-web-paths to false to opt out, which also
+     * removes a previously added block.
      */
     public function protectWebPaths(Event $event): void
     {
@@ -114,7 +114,7 @@ class ScaffoldInstallerPlugin implements PluginInterface, EventSubscriberInterfa
             $this->io->warning("🪠 [Drainpipe] Could not read $htaccessPath; install.php and update.php are not blocked.");
             return;
         }
-        $enabled = ($this->extra['drainpipe']['acquia']['protected-web-paths'] ?? true) !== false;
+        $enabled = $this->protectedWebPathsEnabled();
         $updated = $enabled
             ? ProtectedWebPaths::applyToHtaccess($contents)
             : ProtectedWebPaths::removeFromHtaccess($contents);
@@ -128,6 +128,18 @@ class ScaffoldInstallerPlugin implements PluginInterface, EventSubscriberInterfa
                 ? "🪠 [Drainpipe] Blocked web access to install.php and update.php in $htaccessPath"
                 : "🪠 [Drainpipe] Removed install.php and update.php protection from $htaccessPath");
         }
+    }
+
+    /**
+     * Returns false if the project opted out of protected web paths.
+     *
+     * The opt-out is a top-level drainpipe key, not under 'acquia', because
+     * extra.drainpipe.acquia enables Acquia support (and its scaffold files)
+     * and the setting also silences the Pantheon warning.
+     */
+    private function protectedWebPathsEnabled(): bool
+    {
+        return ($this->extra['drainpipe']['protected-web-paths'] ?? true) !== false;
     }
 
     /**
@@ -565,27 +577,41 @@ EOT;
             $fs->copy("$scaffoldPath/pantheon/pantheon.yml", './pantheon.yml');
         }
         else {
-            // Existing pantheon.yml files are never modified; recommend the
-            // protected paths instead. Pantheon merges the upstream's
-            // protected paths with the site's, so count both.
-            try {
-                $files = array_filter(['./pantheon.upstream.yml', './pantheon.yml'], 'is_file');
-                $parsed = array_map(
-                    fn (string $file) => (array) Yaml::parseFile($file),
-                    $files
-                );
-                $missing = ProtectedWebPaths::missingPantheonPaths(...$parsed);
-                if (!empty($missing)) {
-                    $this->io->warning(
-                        "🪠 [Drainpipe] pantheon.yml does not protect these paths from web access. Add them under 'protected_web_paths': " .
-                        implode(', ', $missing)
-                    );
-                }
-            }
-            catch (\Exception $e) {
-                // Leave pantheon.yml validation to Pantheon.
-            }
+            $this->warnMissingPantheonProtectedPaths();
         }
+    }
+
+    /**
+     * Warns when an existing pantheon.yml doesn't protect the installer paths.
+     *
+     * Existing pantheon.yml files are never modified; recommend the protected
+     * paths instead. Pantheon merges the upstream's protected paths with the
+     * site's unless pantheon.yml sets protected_web_paths_override.
+     */
+    private function warnMissingPantheonProtectedPaths(): void
+    {
+        if (!$this->protectedWebPathsEnabled()) {
+            return;
+        }
+        try {
+            $upstream = is_file('./pantheon.upstream.yml') ? (array) Yaml::parseFile('./pantheon.upstream.yml') : [];
+            $site = (array) Yaml::parseFile('./pantheon.yml');
+        }
+        catch (\Exception $e) {
+            // Leave pantheon.yml validation to Pantheon.
+            return;
+        }
+        $missing = ProtectedWebPaths::missingPantheonPaths($upstream, $site);
+        if (empty($missing)) {
+            return;
+        }
+        $message = "🪠 [Drainpipe] pantheon.yml does not protect these paths from web access. Add them under 'protected_web_paths': " .
+            implode(', ', $missing) . '.';
+        if (ProtectedWebPaths::pantheonOverridesUpstream($site)) {
+            $message .= " pantheon.yml sets 'protected_web_paths_override: true', so paths from pantheon.upstream.yml are not applied.";
+        }
+        $message .= ' To silence this warning, set extra.drainpipe.protected-web-paths to false.';
+        $this->io->warning($message);
     }
 
     /**

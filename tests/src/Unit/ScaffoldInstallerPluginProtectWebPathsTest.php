@@ -46,7 +46,7 @@ class ScaffoldInstallerPluginProtectWebPathsTest extends TestCase
         return "$webRoot/.htaccess";
     }
 
-    private function protect(array $extra): void
+    private function plugin(array $extra): ScaffoldInstallerPlugin
     {
         $plugin = new ScaffoldInstallerPlugin();
         foreach (['io' => $this->io, 'extra' => $extra] as $name => $value) {
@@ -54,7 +54,20 @@ class ScaffoldInstallerPluginProtectWebPathsTest extends TestCase
             $property->setAccessible(true);
             $property->setValue($plugin, $value);
         }
-        $plugin->protectWebPaths(new Event(ScriptEvents::POST_INSTALL_CMD, new Composer(), $this->io));
+        return $plugin;
+    }
+
+    private function protect(array $extra): void
+    {
+        $this->plugin($extra)->protectWebPaths(new Event(ScriptEvents::POST_INSTALL_CMD, new Composer(), $this->io));
+    }
+
+    private function warnPantheon(array $extra): string
+    {
+        $method = new \ReflectionMethod(ScaffoldInstallerPlugin::class, 'warnMissingPantheonProtectedPaths');
+        $method->setAccessible(true);
+        $method->invoke($this->plugin($extra));
+        return $this->io->getOutput();
     }
 
     public function testRunsAfterCoreScaffold(): void
@@ -101,11 +114,69 @@ class ScaffoldInstallerPluginProtectWebPathsTest extends TestCase
         $this->assertStringStartsWith(ProtectedWebPaths::HTACCESS_BEGIN, file_get_contents($path));
     }
 
-    public function testOptOutRemovesBlock(): void
+    /**
+     * @dataProvider optOutProvider
+     */
+    public function testOptOutRemovesBlock(array $drainpipe): void
     {
         $path = $this->writeHtaccess('web', ProtectedWebPaths::applyToHtaccess(self::HTACCESS));
-        $this->protect(['drainpipe' => ['acquia' => ['protected-web-paths' => false]]]);
+        $this->protect(['drainpipe' => $drainpipe + ['protected-web-paths' => false]]);
         $this->assertSame(self::HTACCESS, file_get_contents($path));
+    }
+
+    public static function optOutProvider(): array
+    {
+        return [
+            'acquia key' => [['acquia' => []]],
+            'github actions' => [['github' => ['acquia' => ['Deploy']]]],
+            'bitbucket pipeline' => [['bitbucket' => ['AcquiaDeploy']]],
+        ];
+    }
+
+    public function testOptOutUnderAcquiaKeyIsIgnored(): void
+    {
+        // The opt-out is top-level; extra.drainpipe.acquia.protected-web-paths
+        // is not supported.
+        $path = $this->writeHtaccess('web');
+        $this->protect(['drainpipe' => ['acquia' => ['protected-web-paths' => false]]]);
+        $this->assertStringStartsWith(ProtectedWebPaths::HTACCESS_BEGIN, file_get_contents($path));
+    }
+
+    public function testPantheonWarnsAboutMissingPaths(): void
+    {
+        file_put_contents('pantheon.yml', "api_version: 1\nprotected_web_paths:\n  - /core/install.php\n");
+        $output = $this->warnPantheon(['drainpipe' => ['github' => ['pantheon' => ['Actions']]]]);
+        $this->assertStringContainsString('/install.php, /update.php.', $output);
+        $this->assertStringContainsString('extra.drainpipe.protected-web-paths', $output);
+        $this->assertStringNotContainsString('protected_web_paths_override', $output);
+    }
+
+    public function testPantheonCountsUpstreamPaths(): void
+    {
+        file_put_contents('pantheon.upstream.yml', "api_version: 1\nprotected_web_paths:\n  - /install.php\n  - /update.php\n");
+        file_put_contents('pantheon.yml', "api_version: 1\nprotected_web_paths:\n  - /core/install.php\n");
+        $this->assertSame('', $this->warnPantheon([]));
+    }
+
+    public function testPantheonOverrideIgnoresUpstreamPaths(): void
+    {
+        file_put_contents('pantheon.upstream.yml', "api_version: 1\nprotected_web_paths:\n  - /install.php\n  - /update.php\n");
+        file_put_contents('pantheon.yml', "api_version: 1\nprotected_web_paths_override: true\nprotected_web_paths:\n  - /core/install.php\n");
+        $output = $this->warnPantheon([]);
+        $this->assertStringContainsString('/install.php, /update.php.', $output);
+        $this->assertStringContainsString('protected_web_paths_override: true', $output);
+    }
+
+    public function testPantheonWarningOptOut(): void
+    {
+        file_put_contents('pantheon.yml', "api_version: 1\n");
+        $this->assertSame('', $this->warnPantheon(['drainpipe' => ['protected-web-paths' => false]]));
+    }
+
+    public function testPantheonInvalidYamlIsIgnored(): void
+    {
+        file_put_contents('pantheon.yml', "api_version: [\n");
+        $this->assertSame('', $this->warnPantheon([]));
     }
 
     public function testMissingHtaccessWarns(): void
