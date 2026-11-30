@@ -55,19 +55,28 @@ jobs:
         run: |
           ddev composer install
 
-      # Generate the advisory report before the security checks so it is
-      # available even when the checks fail. The script never fails the build.
+      # The report steps run before the security checks so their output is
+      # available even when the checks fail. They never fail the build.
       - name: Generate composer audit report
+        continue-on-error: true
         run: |
           ddev exec env COMPOSER_AUDIT_OUTPUT=composer-audit-comment.md bash ./vendor/lullabot/drainpipe/scripts/composer-audit.sh
           if [ -s composer-audit-comment.md ]; then
             cat composer-audit-comment.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # test:security runs composer audit before composer-lock-diff, so when the
+      # audit fails it never writes the diff. Generate it separately instead.
+      - name: Generate composer lock diff
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: ddev exec ./vendor/bin/composer-lock-diff --from "$BASE_REF" --md > composer-lock-diff.md
+
       - name: Run Security Checks
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: ddev task test:security composer_lock_diff_from="$BASE_REF" composer_lock_diff=composer-lock-diff.md
+        run: ddev task test:security composer_lock_diff_from="$BASE_REF"
 
       - name: Post composer audit comment
         if: always() && hashFiles('composer-audit-comment.md') != ''
@@ -94,7 +103,7 @@ jobs:
           path: composer-lock-diff-comment.md
 
       - name: Delete composer lock diff comment
-        if: always() && hashFiles('composer-lock-diff-comment.md') == ''
+        if: hashFiles('composer-lock-diff-comment.md') == ''
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: composer-lock-diff
