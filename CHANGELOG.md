@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.5.0](https://github.com/Lullabot/drainpipe/compare/v6.4.1...v6.5.0) (2026-11-30)
+
+
+### Features
+
+* **security:** block web access to install.php and update.php ([#1399](https://github.com/Lullabot/drainpipe/issues/1399)) ([7c22bec](https://github.com/Lullabot/drainpipe/commit/7c22bec5d1d0f52a298fa09dea6007bb4391fcad))
+
+
+### Bug Fixes
+
+* **ddev:** pass ddev task arguments unchanged with ExecRaw ([#1405](https://github.com/Lullabot/drainpipe/issues/1405)) ([a8dd07f](https://github.com/Lullabot/drainpipe/commit/a8dd07fcb2f14c84562b7c1231243600a62de825))
+* **test:** run front-end linters as binaries and support FRONTEND_DIRS ([#1374](https://github.com/Lullabot/drainpipe/issues/1374)) ([b5d0293](https://github.com/Lullabot/drainpipe/commit/b5d0293b5eea465aab8505f4ad1e9b5673410727))
+
 ## [6.4.1](https://github.com/Lullabot/drainpipe/compare/v6.4.0...v6.4.1) (2026-11-26)
 
 
