@@ -14,6 +14,7 @@
  *   --type               yarn | npm
  *   --base               path to base lockfile
  *   --head               path to head lockfile
+ *   --label              lockfile path shown in the comment title (default: file name)
  *   --collapse-threshold number (default: 25)
  *   --deps-dir           path where @yarnpkg/lockfile was npm-installed
  */
@@ -30,6 +31,7 @@ const { values: args } = parseArgs({
     type: { type: 'string' },
     base: { type: 'string' },
     head: { type: 'string' },
+    label: { type: 'string' },
     'collapse-threshold': { type: 'string' },
     'deps-dir': { type: 'string' },
   },
@@ -42,7 +44,7 @@ const COLLAPSE_THRESHOLD = parseInt(args['collapse-threshold'] ?? '25', 10);
 const DEPS_DIR           = args['deps-dir'];
 
 if (!BASE_PATH || !HEAD_PATH) {
-  console.error('Usage: diff.mjs --type yarn|npm --base <path> --head <path> [--collapse-threshold N] [--deps-dir <path>]');
+  console.error('Usage: diff.mjs --type yarn|npm --base <path> --head <path> [--label <path>] [--collapse-threshold N] [--deps-dir <path>]');
   process.exit(1);
 }
 
@@ -156,7 +158,7 @@ for (const name of [...new Set([...baseMap.keys(), ...headMap.keys()])].sort()) 
 
 const hasDowngrade  = updated.some((p) => p.downgrade);
 const totalChanges  = added.length + removed.length + updated.length;
-const lockfileLabel = TYPE === 'yarn' ? 'yarn.lock' : 'package-lock.json';
+const lockfileLabel = args['label'] || (TYPE === 'yarn' ? 'yarn.lock' : 'package-lock.json');
 const shortSha      = (env.GITHUB_SHA ?? '').slice(0, 7) || 'unknown';
 const timestamp     = new Date().toISOString();
 
@@ -192,7 +194,7 @@ function buildTables() {
   return out;
 }
 
-let body = `## 🔒 Lockfile Changes — \`${lockfileLabel}\`\n\n`;
+let body = `## 🔒 Lockfile Changes — \`${escape(lockfileLabel)}\`\n\n`;
 
 if (totalChanges === 0) {
   body += `_No dependency changes detected._\n`;

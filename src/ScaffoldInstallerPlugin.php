@@ -774,6 +774,17 @@ EOT;
 
         // Install configurable GitHub workflows — non-provider values.
         foreach ($this->extra['drainpipe']['github'] as $key => $value) {
+            // LockfileDiff also accepts a list of lockfile directories.
+            if ($key === 'LockfileDiff' && is_array($value)) {
+                if ($value === [] || !array_is_list($value)) {
+                    $this->io->warning('🪠 [Drainpipe] extra.drainpipe.github.LockfileDiff must be true or a non-empty list of directories, e.g. [".", "web/themes/custom/mytheme"]. The LockfileDiff workflow was not installed.');
+                    continue;
+                }
+                $fs->copy("$scaffoldPath/github/workflows/LockfileDiff.yml", './.github/workflows/LockfileDiff.yml');
+                $this->validateLockfileDiffPaths($value);
+                continue;
+            }
+
             if (is_array($value) || $value !== true) {
                 continue;
             }
@@ -867,6 +878,32 @@ EOT;
             $dir = rtrim($path, '/');
             if (!file_exists("./$dir/package-lock.json") && !file_exists("./$dir/npm-shrinkwrap.json")) {
                 $this->io->warning("🪠 [Drainpipe] NpmAudit: no package-lock.json found in $path; it will not be audited.");
+            }
+        }
+    }
+
+    /**
+     * Warns about misconfigured extra.drainpipe.github.LockfileDiff entries.
+     *
+     * The LockfileDiff workflow comments on yarn.lock and package-lock.json
+     * files in each listed directory, so a directory without either lockfile
+     * never gets a comment.
+     *
+     * @param list<mixed> $paths The configured lockfile directories.
+     */
+    private function validateLockfileDiffPaths(array $paths): void
+    {
+        foreach ($paths as $path) {
+            if (!is_string($path) || $path === '') {
+                $this->io->warning('🪠 [Drainpipe] extra.drainpipe.github.LockfileDiff entries must be non-empty strings.');
+                continue;
+            }
+            $dir = rtrim($path, '/');
+            if ($dir === '') {
+                $dir = '.';
+            }
+            if (!file_exists("./$dir/yarn.lock") && !file_exists("./$dir/package-lock.json")) {
+                $this->io->warning("🪠 [Drainpipe] LockfileDiff: no yarn.lock or package-lock.json found in $path; its changes will not be commented on.");
             }
         }
     }

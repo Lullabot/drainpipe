@@ -2,22 +2,27 @@ name: Lockfile Diff
 
 on:
   pull_request:
+    # Lockfile directories are configured in composer.json, so any yarn.lock or
+    # package-lock.json can trigger the workflow. The detect job then picks the
+    # configured lockfiles that changed.
     paths:
-      - 'yarn.lock'
-      - 'package-lock.json'
+      - '**/yarn.lock'
+      - '**/package-lock.json'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  lockfile-diff:
-    name: Comment lockfile changes
+  detect:
+    name: Detect changed lockfiles
     runs-on: ubuntu-26.04
 
     permissions:
       contents: read
-      pull-requests: write
+
+    outputs:
+      lockfiles: ${{ steps.detect.outputs.lockfiles }}
 
     steps:
       - name: Checkout repository
@@ -26,35 +31,103 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Directories come from extra.drainpipe.github.LockfileDiff in
+      # composer.json. When it is `true` (or unset), only the repository root is
+      # checked. Each yarn.lock or package-lock.json in a listed directory that
+      # changed in this pull request gets its own comment.
+      - name: Detect changed lockfiles
+        id: detect
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          DIRS=()
+          TYPE="null"
+          if [[ -f composer.json ]]; then
+            TYPE=$(jq -r '.extra.drainpipe.github.LockfileDiff | type' composer.json)
+          fi
+          case "$TYPE" in
+            null|boolean) DIRS=(".") ;;
+            array)
+              while IFS= read -r dir; do
+                DIRS+=("$dir")
+              done < <(jq -r '.extra.drainpipe.github.LockfileDiff[] | strings' composer.json)
+              ;;
+            *)
+              echo "::error::extra.drainpipe.github.LockfileDiff must be true or a list of directories, got $TYPE."
+              exit 1
+              ;;
+          esac
+
+          ENTRIES=()
+          for dir in "${DIRS[@]}"; do
+            dir="${dir%/}"
+            dir="${dir#./}"
+            [[ -z "$dir" ]] && dir="."
+            if [[ "$dir" == /* || "/$dir/" == *"/../"* ]]; then
+              echo "::warning::Skipping lockfile directory outside the repository: $dir"
+              continue
+            fi
+            for name in yarn.lock package-lock.json; do
+              if [[ "$dir" == "." ]]; then path="$name"; else path="$dir/$name"; fi
+              # Exit code 1 means the file differs between the base and the PR.
+              # Literal pathspecs stop glob characters in a directory from matching other files.
+              if git --literal-pathspecs diff --quiet "$BASE_SHA" HEAD -- "$path"; then
+                continue
+              fi
+              if [[ "$name" == "yarn.lock" ]]; then type="yarn"; else type="npm"; fi
+              # The root yarn.lock keeps the original comment header so comments
+              # on open pull requests are updated rather than duplicated.
+              if [[ "$path" == "yarn.lock" ]]; then header="lockfile-diff"; else header="lockfile-diff:$path"; fi
+              echo "Changed: $path"
+              ENTRIES+=("$(jq -nc --arg lockfile "$path" --arg type "$type" --arg header "$header" \
+                '{lockfile: $lockfile, type: $type, header: $header}')")
+            done
+          done
+
+          if [[ "${#ENTRIES[@]}" -eq 0 ]]; then
+            echo "No configured lockfile changed in this pull request."
+            LOCKFILES="[]"
+          else
+            LOCKFILES=$(printf '%s\n' "${ENTRIES[@]}" | jq -sc 'unique_by(.lockfile)')
+          fi
+          echo "lockfiles=$LOCKFILES" >> "$GITHUB_OUTPUT"
+
+  lockfile-diff:
+    name: Comment lockfile changes (${{ matrix.lockfile }})
+    needs: detect
+    if: needs.detect.outputs.lockfiles != '[]'
+    runs-on: ubuntu-26.04
+
+    permissions:
+      contents: read
+      pull-requests: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.detect.outputs.lockfiles) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The diff script only needs a recent Node.js, and projects whose only
+      # Node project is a theme may have no root .nvmrc.
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: '.nvmrc'
-
-      - name: Detect lockfile
-        id: detect
-        shell: bash
-        run: |
-          if [[ -f "yarn.lock" ]]; then
-            echo "lockfile=yarn.lock" >> "$GITHUB_OUTPUT"
-            echo "type=yarn"          >> "$GITHUB_OUTPUT"
-            echo "Detected: yarn.lock"
-          elif [[ -f "package-lock.json" ]]; then
-            echo "lockfile=package-lock.json" >> "$GITHUB_OUTPUT"
-            echo "type=npm"                   >> "$GITHUB_OUTPUT"
-            echo "Detected: package-lock.json"
-          else
-            echo "lockfile=" >> "$GITHUB_OUTPUT"
-            echo "type="     >> "$GITHUB_OUTPUT"
-            echo "::warning::No supported lockfile found (yarn.lock or package-lock.json). Skipping diff."
-          fi
+          node-version: 'lts/*'
 
       - name: Run lockfile diff
-        if: steps.detect.outputs.lockfile != ''
         uses: ./.github/actions/drainpipe/lockfile-diff
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          lockfile: ${{ steps.detect.outputs.lockfile }}
-          lockfile-type: ${{ steps.detect.outputs.type }}
+          lockfile: ${{ matrix.lockfile }}
+          lockfile-type: ${{ matrix.type }}
+          comment-header: ${{ matrix.header }}
           fail-on-downgrade: 'false'
           collapse-threshold: '25'
