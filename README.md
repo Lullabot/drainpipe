@@ -788,10 +788,31 @@ detected in `yarn.lock` or `package-lock.json` files.
 ```json
 "extra": {
     "drainpipe": {
-        "github": ["LockfileDiff"]
+        "github": {
+            "LockfileDiff": true
+        }
     }
 }
 ```
+
+With `true`, only lockfiles in the repository root are checked. If your project
+has other Node projects with their own lockfile, such as a custom theme, list
+each directory instead. Include `"."` to keep checking the root:
+
+```json
+"extra": {
+    "drainpipe": {
+        "github": {
+            "LockfileDiff": [".", "web/themes/custom/mytheme"]
+        }
+    }
+}
+```
+
+Each `yarn.lock` or `package-lock.json` in a listed directory that changes in a
+pull request gets its own comment, titled with the lockfile's path. Lockfiles in
+directories that aren't listed are ignored, so leftover or unused lockfiles
+don't add noise.
 
 ### Pantheon
 

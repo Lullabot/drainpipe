@@ -15,6 +15,12 @@ inputs:
     description: Lockfile format. Must be "yarn" or "npm".
     required: false
     default: ''
+  comment-header:
+    description: >
+      Sticky comment header. Use a different header for each lockfile so each one
+      gets its own pull request comment.
+    required: false
+    default: lockfile-diff
   fail-on-downgrade:
     description: Fail the action when a dependency downgrade is detected. The comment is still posted.
     required: false
@@ -95,6 +101,7 @@ runs:
           --type                "$TYPE" \
           --base                "$BASE_LOCK_FILE" \
           --head                "$HEAD_LOCK_FILE" \
+          --label               "$LOCKFILE_PATH" \
           --collapse-threshold  "$COLLAPSE_THRESHOLD" \
           --deps-dir            "$LOCKFILE_DIFF_DEPS")
 
@@ -116,7 +123,7 @@ runs:
     - name: Post sticky PR comment
       uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
       with:
-        header: lockfile-diff
+        header: ${{ inputs.comment-header }}
         GITHUB_TOKEN: ${{ inputs.token }}
         message: ${{ steps.diff.outputs.body }}
 
