@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.6.0](https://github.com/Lullabot/drainpipe/compare/v6.5.1...v6.6.0) (2026-12-05)
+
+
+### Features
+
+* **lockfile-diff:** support lockfiles outside the project root ([#1411](https://github.com/Lullabot/drainpipe/issues/1411)) ([5eebc54](https://github.com/Lullabot/drainpipe/commit/5eebc54179921fbc599082da96ccfa56717c7094))
+
+
+### Bug Fixes
+
+* **deps:** update dependency cssnano to v10 ([#1410](https://github.com/Lullabot/drainpipe/issues/1410)) ([f6f0b75](https://github.com/Lullabot/drainpipe/commit/f6f0b754467944e1b882bef78097bde1e8464588))
+
 ## [6.5.1](https://github.com/Lullabot/drainpipe/compare/v6.5.0...v6.5.1) (2026-11-30)
 
 
