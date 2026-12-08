@@ -1,0 +1,486 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lullabot\Drainpipe;
+
+/**
+ * Patch inputs that can change an installed package without a version bump.
+ *
+ * Composer decides a package is installed from composer.lock. Composer Patches
+ * keeps the patch set in other files, and both 1.x and 2.x apply a patch only
+ * while that package is being installed. drupal:composer fingerprints these
+ * inputs and, when they change, installs the patched packages again.
+ *
+ * @see https://github.com/Lullabot/drainpipe/issues/1416
+ */
+final class ComposerPatchInputs
+{
+    /**
+     * Record of the fingerprint last applied, relative to the project root.
+     */
+    public const STAMP_PATH = 'vendor/composer/.drainpipe-patch-fingerprint';
+
+    private string $projectRoot;
+
+    /**
+     * Composer file name or path. Honors Composer's COMPOSER variable.
+     */
+    private string $composerFile;
+
+    public function __construct(string $projectRoot, string $composerFile = 'composer.json')
+    {
+        $this->projectRoot = rtrim(str_replace('\\', '/', $projectRoot), '/');
+        $this->composerFile = str_replace('\\', '/', $composerFile);
+    }
+
+    /**
+     * Build inputs for the project in $projectRoot, honoring COMPOSER.
+     */
+    public static function fromProject(string $projectRoot): self
+    {
+        $composerFile = getenv('COMPOSER');
+        if (!is_string($composerFile) || $composerFile === '') {
+            $composerFile = 'composer.json';
+        }
+
+        return new self($projectRoot, $composerFile);
+    }
+
+    /**
+     * Stable hash of every patch input that can change an install.
+     */
+    public function fingerprint(): string
+    {
+        $parts = [];
+
+        $lockPath = $this->lockPath();
+        if ($lockPath !== null && is_file($lockPath)) {
+            $parts[$this->label($lockPath)] = $this->read($lockPath);
+        }
+
+        $composer = $this->composerDocument();
+        $extra = is_array($composer['extra'] ?? null) ? $composer['extra'] : [];
+        if (array_key_exists('patches', $extra)) {
+            $parts['composer:extra.patches'] = $this->encode($extra['patches']);
+        }
+
+        foreach ($this->definitionPaths() as $path) {
+            if (is_file($path)) {
+                $parts[$this->label($path)] = $this->read($path);
+            }
+        }
+
+        foreach ($this->localPatchFiles() as $path) {
+            if (is_file($path)) {
+                $parts[$this->label($path)] = $this->read($path);
+            }
+        }
+
+        ksort($parts);
+        $blob = '';
+        foreach ($parts as $label => $contents) {
+            $blob .= $label."\n".strlen($contents)."\n".$contents."\n";
+        }
+
+        return hash('sha256', $blob);
+    }
+
+    /**
+     * How to install patched packages again after the fingerprint changes.
+     *
+     * Composer Patches 2 ships `patches-repatch`. 1.x does not, so the
+     * installed package directories have to be removed before install.
+     */
+    public function reapplyStrategy(): string
+    {
+        if ($this->patchedPackageNames() === []) {
+            return 'none';
+        }
+
+        $repatch = $this->projectRoot.'/vendor/cweagans/composer-patches/src/Command/RepatchCommand.php';
+        if (is_file($repatch)) {
+            return 'repatch';
+        }
+
+        return 'remove';
+    }
+
+    /**
+     * Installed directories of packages that have patches, as absolute paths.
+     *
+     * Paths stay inside the project. vendor, vendor/bin, and vendor/composer
+     * are never returned.
+     *
+     * @return list<string>
+     */
+    public function installedPackagePaths(): array
+    {
+        $wanted = array_fill_keys($this->patchedPackageNames(), true);
+        $installed = $this->readJsonFile($this->projectRoot.'/vendor/composer/installed.json');
+        if ($installed === null || $wanted === []) {
+            return [];
+        }
+
+        $packages = $installed['packages'] ?? [];
+        if (!is_array($packages)) {
+            return [];
+        }
+
+        $composerDir = $this->projectRoot.'/vendor/composer';
+        $paths = [];
+        foreach ($packages as $package) {
+            if (!is_array($package)) {
+                continue;
+            }
+            $name = $package['name'] ?? null;
+            $installPath = $package['install-path'] ?? null;
+            if (!is_string($name) || !isset($wanted[$name]) || !is_string($installPath) || $installPath === '') {
+                continue;
+            }
+            $full = $this->lexical($composerDir.'/'.$installPath);
+            if (!$this->isSafeInstallPath($full) || (!is_dir($full) && !is_link($full))) {
+                continue;
+            }
+            $paths[] = $full;
+        }
+
+        $paths = array_values(array_unique($paths));
+        sort($paths);
+
+        return $paths;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function patchedPackageNames(): array
+    {
+        $packages = [];
+        $urls = [];
+        $this->collectPatchReferences($packages, $urls);
+        $packages = array_values(array_unique($packages));
+        sort($packages);
+
+        return $packages;
+    }
+
+    /**
+     * Absolute path of the patches lock file, whether or not it exists.
+     *
+     * Composer Patches names it patches.lock.json next to composer.json, and
+     * {basename}-patches.lock.json when COMPOSER selects another file.
+     */
+    public function lockPath(): ?string
+    {
+        $composerPath = $this->composerPath();
+        if ($composerPath === null) {
+            return null;
+        }
+
+        $base = pathinfo($composerPath, PATHINFO_FILENAME);
+        $name = $base === 'composer' ? 'patches.lock.json' : $base.'-patches.lock.json';
+
+        return dirname($composerPath).'/'.$name;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function localPatchFiles(): array
+    {
+        $packages = [];
+        $urls = [];
+        $this->collectPatchReferences($packages, $urls);
+
+        $files = [];
+        foreach ($urls as $url) {
+            $path = $this->localPatchFile($url);
+            if ($path !== null) {
+                $files[] = $path;
+            }
+        }
+
+        $files = array_values(array_unique($files));
+        sort($files);
+
+        return $files;
+    }
+
+    /**
+     * @param list<string> $packages
+     * @param list<string> $urls
+     */
+    private function collectPatchReferences(array &$packages, array &$urls): void
+    {
+        $composer = $this->composerDocument();
+        $extra = is_array($composer['extra'] ?? null) ? $composer['extra'] : [];
+        if (isset($extra['patches'])) {
+            $this->collectPatches($extra['patches'], null, $packages, $urls);
+        }
+
+        foreach ($this->definitionPaths() as $path) {
+            $document = $this->readJsonFile($path);
+            if ($document !== null) {
+                $this->collectPatches($this->patchMap($document), null, $packages, $urls);
+            }
+        }
+
+        $lockPath = $this->lockPath();
+        if ($lockPath !== null) {
+            $lock = $this->readJsonFile($lockPath);
+            if ($lock !== null) {
+                $this->collectPatches($this->patchMap($lock), null, $packages, $urls);
+            }
+        }
+    }
+
+    /**
+     * Walk compact and expanded Composer Patches definitions.
+     *
+     * @param list<string> $packages
+     * @param list<string> $urls
+     */
+    private function collectPatches(mixed $node, ?string $package, array &$packages, array &$urls): void
+    {
+        if (!is_array($node)) {
+            return;
+        }
+
+        if (isset($node['url']) && is_string($node['url'])) {
+            $urls[] = $node['url'];
+            $name = $node['package'] ?? $package;
+            if (is_string($name) && $name !== '') {
+                $packages[] = $name;
+            }
+
+            return;
+        }
+
+        foreach ($node as $key => $value) {
+            if (is_int($key)) {
+                $this->collectPatches($value, $package, $packages, $urls);
+                continue;
+            }
+            if (!is_string($key)) {
+                continue;
+            }
+            if (is_string($value)) {
+                $urls[] = $value;
+                if ($package !== null && $package !== '') {
+                    $packages[] = $package;
+                }
+                continue;
+            }
+            $this->collectPatches($value, $package ?? $key, $packages, $urls);
+        }
+    }
+
+    /**
+     * @param array<mixed> $document
+     *
+     * @return array<mixed>
+     */
+    private function patchMap(array $document): array
+    {
+        if (isset($document['patches']) && is_array($document['patches'])) {
+            return $document['patches'];
+        }
+
+        return $document;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function definitionPaths(): array
+    {
+        $paths = [];
+        $composer = $this->composerDocument();
+        $extra = is_array($composer['extra'] ?? null) ? $composer['extra'] : [];
+
+        if (is_string($extra['patches-file'] ?? null) && $extra['patches-file'] !== '') {
+            $resolved = $this->resolveProjectPath($extra['patches-file']);
+            if ($resolved !== null) {
+                $paths[] = $resolved;
+            }
+        }
+
+        $plugin = $extra['composer-patches'] ?? null;
+        if (is_array($plugin) && is_string($plugin['patches-file'] ?? null) && $plugin['patches-file'] !== '') {
+            $resolved = $this->resolveProjectPath($plugin['patches-file']);
+            if ($resolved !== null) {
+                $paths[] = $resolved;
+            }
+        }
+
+        // 2.x reads patches.json when no other patches file is configured.
+        if ($paths === [] && $this->projectUsesPatches()) {
+            $default = $this->projectRoot.'/patches.json';
+            if (is_file($default)) {
+                $paths[] = $default;
+            }
+        }
+
+        $paths = array_values(array_unique($paths));
+        sort($paths);
+
+        return $paths;
+    }
+
+    private function projectUsesPatches(): bool
+    {
+        $lockPath = $this->lockPath();
+        if ($lockPath !== null && is_file($lockPath)) {
+            return true;
+        }
+
+        $composer = $this->composerDocument();
+        foreach (['require', 'require-dev'] as $section) {
+            $requires = $composer[$section] ?? null;
+            if (is_array($requires) && array_key_exists('cweagans/composer-patches', $requires)) {
+                return true;
+            }
+        }
+
+        $extra = is_array($composer['extra'] ?? null) ? $composer['extra'] : [];
+
+        return isset($extra['patches']) && $extra['patches'] !== [];
+    }
+
+    private function localPatchFile(string $url): ?string
+    {
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $url) === 1) {
+            return null;
+        }
+
+        return $this->resolveProjectPath($url);
+    }
+
+    private function composerPath(): ?string
+    {
+        return $this->resolveProjectPath($this->composerFile);
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function composerDocument(): array
+    {
+        $path = $this->composerPath();
+        if ($path === null) {
+            return [];
+        }
+
+        return $this->readJsonFile($path) ?? [];
+    }
+
+    private function resolveProjectPath(string $path): ?string
+    {
+        $path = str_replace('\\', '/', $path);
+        if (str_starts_with($path, '/')) {
+            $resolved = $this->lexical($path);
+        } else {
+            $resolved = $this->lexical($this->projectRoot.'/'.$path);
+        }
+
+        if ($resolved === $this->projectRoot || !$this->isInside($resolved, $this->projectRoot)) {
+            return null;
+        }
+
+        return $resolved;
+    }
+
+    private function isSafeInstallPath(string $path): bool
+    {
+        if (!$this->isInside($path, $this->projectRoot)) {
+            return false;
+        }
+
+        $forbidden = [
+            $this->projectRoot.'/vendor',
+            $this->projectRoot.'/vendor/bin',
+            $this->projectRoot.'/vendor/composer',
+        ];
+
+        return !in_array($path, $forbidden, true);
+    }
+
+    private function isInside(string $path, string $root): bool
+    {
+        return str_starts_with($path, rtrim($root, '/').'/');
+    }
+
+    /**
+     * Resolve "." and ".." without following symlinks.
+     */
+    private function lexical(string $path): string
+    {
+        $absolute = str_starts_with($path, '/');
+        $parts = [];
+        foreach (explode('/', $path) as $part) {
+            if ($part === '' || $part === '.') {
+                continue;
+            }
+            if ($part === '..') {
+                array_pop($parts);
+                continue;
+            }
+            $parts[] = $part;
+        }
+
+        $resolved = '/'.implode('/', $parts);
+        if (!$absolute && $resolved === '/') {
+            return '.';
+        }
+
+        return $resolved;
+    }
+
+    private function label(string $path): string
+    {
+        $root = $this->projectRoot.'/';
+        if (str_starts_with($path, $root)) {
+            return substr($path, strlen($root));
+        }
+
+        return $path;
+    }
+
+    private function read(string $path): string
+    {
+        $contents = file_get_contents($path);
+        if ($contents === false) {
+            throw new \RuntimeException(sprintf('Unable to read %s', $path));
+        }
+
+        return $contents;
+    }
+
+    /**
+     * @return array<mixed>|null
+     */
+    private function readJsonFile(string $path): ?array
+    {
+        if (!is_file($path)) {
+            return null;
+        }
+
+        try {
+            $data = json_decode($this->read($path), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            throw new \RuntimeException(sprintf('Invalid JSON in %s', $path), 0, $e);
+        }
+
+        if (!is_array($data)) {
+            throw new \RuntimeException(sprintf('Expected a JSON object in %s', $path));
+        }
+
+        return $data;
+    }
+
+    private function encode(mixed $value): string
+    {
+        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    }
+}
