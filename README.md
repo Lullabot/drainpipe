@@ -1,13 +1,63 @@
 # Drainpipe
 
-Drainpipe is a composer package which provides build tool and testing helpers
-for a Drupal site, including:
+Drainpipe is a Composer package that gives a Drupal project a working set of
+build, test, and deployment tools in one install. Instead of copying scripts and
+CI files from project to project, you install Drainpipe and keep them up to date
+with `composer update`.
 
-- Site and database updates
-- Artifact packaging for deployment to a hosting provider
-- Automated testing setup
-- Integration with DDEV
-- CI integration
+## Who it's for
+
+Drainpipe is for teams who build and maintain Drupal sites, especially teams
+looking after several sites who want them all to build, test, and deploy the
+same way. It's a good fit if you:
+
+- Use [DDEV](https://ddev.com/) for local development.
+- Run CI on GitHub Actions, GitLab CI, or Bitbucket Pipelines.
+- Host on Pantheon or Acquia, or deploy by pushing a built artifact to a git
+  remote.
+
+## What it solves
+
+- **Deployments and configuration imports follow Drupal best practices.**
+  `task drupal:update` runs `drush deploy`, so database updates, configuration
+  import, and deploy hooks always run in the right order.
+- **Easy deployment setup for Pantheon and Acquia.** Ready-made tasks and CI
+  workflows handle building, packaging, and deploying, including Pantheon
+  multidev and Acquia review app previews. For any other host, generic tasks
+  build a clean artifact and push it to a git remote.
+- **One command set, locally and in CI.** A scaffolded [Task](https://taskfile.dev/)
+  file gives every project the same commands (`task build`, `task test:static`,
+  `task drupal:update`), whether you run them in DDEV, in CI, or on a server.
+- **Testing without the setup work.** Static checks (PHPCS, PHPStan, Twig,
+  front-end linting) and functional tests (PHPUnit) come already
+  configured, with CI workflows to run them on every pull request.
+- **Security checks on every pull request.** `composer audit`, Drupal
+  security advisories, secret scanning, and a readable diff of
+  `composer.lock`, `package-lock.json`, and `yarn.lock` changes posted as review
+  comments.
+- **Pull request previews.** Generates [Tugboat](https://www.tugboatqa.com/)
+  configuration from your DDEV setup, so previews match local development.
+- **Front-end builds.** Sass and JavaScript compilation, including support for
+  Single Directory Components.
+- **Safer dependency updates.** [Renovate](https://docs.renovatebot.com/)
+  presets tuned for Drupal core and contrib.
+
+## What it doesn't do
+
+- **Local environments other than DDEV.** DDEV is the only local environment
+  Drainpipe integrates with, and we don't plan to add Lando, Docksal, or other
+  tools. Drainpipe's tasks still run without DDEV (for example in CI or on a
+  server), but the local setup, CI workflows, and Tugboat previews are built
+  around DDEV.
+- **Provisioning or managing hosting.** Drainpipe deploys code to an existing
+  environment. It doesn't create servers, sites, or infrastructure.
+- **Projects that aren't Drupal.** The tasks and checks assume a Composer-based
+  Drupal site.
+
+**Using a hosting provider we don't support yet?** We're open to adding
+deployment support for more hosts. Please
+[open an issue](https://github.com/Lullabot/drainpipe/issues) describing your
+provider and how you deploy to it today.
 
 ## Installation
 
