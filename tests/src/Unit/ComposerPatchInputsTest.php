@@ -22,6 +22,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->removeTree($this->project);
     }
 
+    /**
+     * An empty project hashes the same value twice and has nothing to reapply.
+     */
     public function testEmptyProjectFingerprintIsStable(): void
     {
         $this->writeJson('composer.json', ['name' => 'example/site']);
@@ -32,6 +35,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertSame('none', $inputs->reapplyStrategy());
     }
 
+    /**
+     * A change to patches.lock.json, including a patch checksum, changes the fingerprint.
+     */
     public function testPatchesLockChangeChangesFingerprint(): void
     {
         $this->writeJson('composer.json', [
@@ -73,6 +79,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertNotSame($before, $inputs->fingerprint());
     }
 
+    /**
+     * Editing a local patch file changes the fingerprint even when its definition does not.
+     */
     public function testLocalPatchContentsAreFingerprinted(): void
     {
         $this->writeJson('composer.json', [
@@ -93,6 +102,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertNotSame($before, $inputs->fingerprint());
     }
 
+    /**
+     * extra.patches-file selects the file that is hashed. An unused patches.json does not.
+     */
     public function testV1PatchesFileIsFingerprinted(): void
     {
         $this->writeJson('composer.json', [
@@ -138,6 +150,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertNotSame($before, $inputs->fingerprint());
     }
 
+    /**
+     * With the plugin required and no patches-file set, patches.json and its local files are hashed.
+     */
     public function testDefaultPatchesJsonWhenPluginIsRequired(): void
     {
         $this->writeJson('composer.json', [
@@ -159,6 +174,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertNotSame($before, $inputs->fingerprint());
     }
 
+    /**
+     * COMPOSER=composer-foo.json reads composer-foo-patches.lock.json, not patches.lock.json.
+     */
     public function testComposerEnvSelectsAlternateLockFile(): void
     {
         $this->writeJson('composer-foo.json', [
@@ -183,6 +201,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertSame($before, $inputs->fingerprint());
     }
 
+    /**
+     * A patches file or local patch path that leaves the project is ignored.
+     */
     public function testPatchDefinitionsCannotEscapeTheProject(): void
     {
         $outside = sys_get_temp_dir().'/drainpipe-outside-'.bin2hex(random_bytes(4));
@@ -208,6 +229,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->removeTree($outside);
     }
 
+    /**
+     * Install paths that escape the project, or that are vendor itself, are not returned.
+     */
     public function testInstallPathsStayInsideTheProject(): void
     {
         $this->writeJson('composer.json', [
@@ -245,6 +269,9 @@ class ComposerPatchInputsTest extends TestCase
         );
     }
 
+    /**
+     * Composer Patches 2.x is detected by RepatchCommand.php and reapplied with repatch.
+     */
     public function testStrategyUsesRepatchWhenTheV2CommandExists(): void
     {
         $this->writeJson('composer.json', [
@@ -262,6 +289,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertSame('repatch', $inputs->reapplyStrategy());
     }
 
+    /**
+     * Without the 2.x command, patched packages are removed so the next install applies them.
+     */
     public function testStrategyRemovesPackagesOnV1(): void
     {
         $this->writeJson('composer.json', [
@@ -276,6 +306,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertSame('remove', $inputs->reapplyStrategy());
     }
 
+    /**
+     * Editing extra.patches changes the fingerprint without a lock file.
+     */
     public function testExtraPatchesChangeWithoutTouchingTheLockVersion(): void
     {
         $this->writeJson('composer.json', [
@@ -299,6 +332,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertNotSame($before, $inputs->fingerprint());
     }
 
+    /**
+     * The install script records the same stamp path this class defines.
+     */
     public function testStampPathIsWhatTheInstallScriptRecords(): void
     {
         $script = file_get_contents(dirname(__DIR__, 3).'/tasks/composer-install.sh');
@@ -307,6 +343,9 @@ class ComposerPatchInputsTest extends TestCase
         $this->assertStringContainsString(ComposerPatchInputs::STAMP_PATH, $script);
     }
 
+    /**
+     * composer-install.sh --status fails when the stamp, patch inputs, or dev mode disagree.
+     */
     public function testStatusCheckFollowsPatchInputsAndDevMode(): void
     {
         $this->writeJson('composer.json', ['name' => 'example/site']);
