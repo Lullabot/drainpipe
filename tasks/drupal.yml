@@ -13,11 +13,28 @@ tasks:
       included) and the status check only verifies that dependencies are
       installed.
 
+      The up-to-date check also fingerprints Composer Patches inputs. A patch
+      can change without a package version change, and composer install will
+      not reinstall that package. The inputs are:
+
+      - patches.lock.json (Composer Patches 2), or {name}-patches.lock.json
+        when COMPOSER points at another Composer file
+      - extra.patches in composer.json
+      - extra.patches-file (1.x) or extra.composer-patches.patches-file (2.x);
+        patches.json when the plugin is in use and no other file is configured
+      - local patch files those definitions point at
+
+      When those inputs change and packages are already installed, 2.x runs
+      `composer patches-repatch`. 1.x has no repatch command, so the installed
+      directories of patched packages are removed and composer install runs
+      again.
+
       See https://getcomposer.org/doc/03-cli.md#composer-no-dev
+      See https://github.com/Lullabot/drainpipe/issues/1416
+    env:
+      COMPOSER_NO_DEV: '{{.COMPOSER_NO_DEV}}'
     cmds:
-      - |
-        export COMPOSER_NO_DEV={{.COMPOSER_NO_DEV}}
-        composer install --optimize-autoloader
+      - bash '{{.TASKFILE_DIR}}/composer-install.sh'
     sources:
       - composer.json
       - composer.lock
@@ -25,14 +42,7 @@ tasks:
       - ./vendor/composer/installed.json
       - ./vendor/autoload.php
     status:
-      - >
-        {{if eq .COMPOSER_NO_DEV "1"}}
-        test -f ./vendor/composer/installed.json && grep -q '"dev": false' ./vendor/composer/installed.json
-        {{else if eq .COMPOSER_NO_DEV "0"}}
-        test -f ./vendor/composer/installed.json && grep -q '"dev": true' ./vendor/composer/installed.json
-        {{else}}
-        test -f ./vendor/composer/installed.json
-        {{end}}
+      - bash '{{.TASKFILE_DIR}}/composer-install.sh' --status '{{.COMPOSER_NO_DEV}}'
   composer:development:
     desc: "Install composer dependencies (alias for composer with COMPOSER_NO_DEV=0)"
     cmds:
