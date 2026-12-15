@@ -15,9 +15,11 @@ runs:
           if [ -n "$DRAINPIPE_PR_NUMBER" ]; then
             DRAINPIPE_SHA=$(gh pr view "$DRAINPIPE_PR_NUMBER" --json headRefOid --jq '.headRefOid')
           else
-            # Fallback to else logic if no PR found
-            DRAINPIPE_PR_NUMBER=$(echo $GITHUB_REF | awk 'BEGIN { FS = "/" } ; { print $3 }')
-            DRAINPIPE_SHA=$(cat $GITHUB_EVENT_PATH | jq -r .pull_request.head.sha)
+            # No open PR for this branch (e.g. dispatched directly from a base branch).
+            # There's no PR number to recover, so use the commit that was
+            # actually checked out for this run.
+            DRAINPIPE_PR_NUMBER=""
+            DRAINPIPE_SHA=$(git rev-parse HEAD)
           fi
         else
           # Extract PR number from GITHUB_REF (for PR events)
@@ -30,10 +32,6 @@ runs:
         DRAINPIPE_SHA=$(echo "$DRAINPIPE_SHA" | tr -cd '0-9a-f')
 
         echo "DRAINPIPE_PR_NUMBER=$DRAINPIPE_PR_NUMBER" >> $GITHUB_ENV
-
-        if [ -z "$DRAINPIPE_SHA" ] || [ "$DRAINPIPE_SHA" = "null" ]; then
-          DRAINPIPE_SHA=$DRAINPIPE_PR_NUMBER
-        fi
         echo "DRAINPIPE_SHA=$DRAINPIPE_SHA" >> $GITHUB_ENV
 
         echo "The variables have been set:"

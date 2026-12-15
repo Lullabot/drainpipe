@@ -61,17 +61,47 @@ runs:
         echo "We are about to code-switch to $BRANCH on $INPUT_ENVIRONMENT."
         echo "This may take a while... 🕒"
 
-        # Run code-switch to the same branch so we wait for everything to sync.
-        # Running in background avoids ACLI verbosity filling up the logs.
-        drainpipe_exec "acli api:environments:code-switch --task-wait --quiet $INPUT_ENVIRONMENT \"$BRANCH\"" &
-        TASK_ID=$!
+        # Run code-switch to the same branch so we wait for everything to sync,
+        # then poll the task's notification until it ends. A single
+        # "code-switch --task-wait" call keeps one API token for the whole wait,
+        # and that token expires on a long switch (Cloud Actions run as part of
+        # it). Each poll below is a new acli call, and the step fails unless
+        # the task completes.
+        SWITCH_RESPONSE=$(drainpipe_exec "acli api:environments:code-switch $INPUT_ENVIRONMENT \"$BRANCH\"")
+        NOTIFICATION=$(echo "$SWITCH_RESPONSE" | jq -r '._links.notification.href // empty' 2>/dev/null | awk -F/ '{print $NF}' | tr -cd '0-9a-f-') || NOTIFICATION=""
+        if [ -z "$NOTIFICATION" ]; then
+          echo "❌ Could not read the code switch notification from Acquia:"
+          echo "$SWITCH_RESPONSE"
+          exit 1
+        fi
+
         SECONDS_TO_WAIT=30
-
-        while kill -0 $TASK_ID 2>/dev/null; do
-          echo "🏃🏽 Code Switch running... Waiting $SECONDS_TO_WAIT seconds."
+        MAX_SECONDS=3600
+        WAITED=0
+        while true; do
+          STATUS=$(drainpipe_exec "acli api:notifications:find $NOTIFICATION" 2>/dev/null | jq -r '.status // empty' 2>/dev/null) || STATUS=""
+          if [ -z "$STATUS" ]; then
+            # The API token may have expired: log in again for the next poll.
+            drainpipe_exec "ACQUIA_API_KEY=$INPUT_API_KEY ACQUIA_API_SECRET=$INPUT_API_SECRET ./vendor/bin/task acquia:auth" > /dev/null 2>&1 || true
+            STATUS="unknown"
+          fi
+          case "$STATUS" in
+            completed)
+              echo "✅ Acquia Code-switch complete."
+              break
+              ;;
+            failed|cancelled|error)
+              echo "❌ Acquia Code-switch ended as \"$STATUS\". See the environment's task log in Acquia."
+              exit 1
+              ;;
+          esac
+          if [ "$WAITED" -ge "$MAX_SECONDS" ]; then
+            echo "❌ Acquia Code-switch is still \"$STATUS\" after $MAX_SECONDS seconds."
+            exit 1
+          fi
+          echo "🏃🏽 Code Switch $STATUS... Waiting $SECONDS_TO_WAIT seconds."
           sleep $SECONDS_TO_WAIT
+          WAITED=$((WAITED + SECONDS_TO_WAIT))
         done
-
-        echo "✅ Acquia Code-switch complete."
 
       shell: bash

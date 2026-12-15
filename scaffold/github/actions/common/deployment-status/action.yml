@@ -10,8 +10,6 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - uses: ./.github/actions/drainpipe/set-env # zizmor: ignore[self-repository]
-
     - name: Set deployment to success
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
