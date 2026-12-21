@@ -1,5 +1,20 @@
 # Changelog
 
+## [6.6.0](https://github.com/Lullabot/drainpipe/compare/v6.5.1...v6.6.0) (2026-12-21)
+
+
+### Features
+
+* **lockfile-diff:** support lockfiles outside the project root ([#1411](https://github.com/Lullabot/drainpipe/issues/1411)) ([5eebc54](https://github.com/Lullabot/drainpipe/commit/5eebc54179921fbc599082da96ccfa56717c7094))
+
+
+### Bug Fixes
+
+* **acquia-deploy:** correct deployment SHA, permissions, and code-switch wait ([#1429](https://github.com/Lullabot/drainpipe/issues/1429)) ([ad21512](https://github.com/Lullabot/drainpipe/commit/ad21512a9c48b9590f14a68505deafbb164f219c))
+* **ci:** fix PHPUnit on Drupal 11.5 and pin CI jobs to Drupal 10/11 ([#1433](https://github.com/Lullabot/drainpipe/issues/1433)) ([d80fd95](https://github.com/Lullabot/drainpipe/commit/d80fd95ada974330cee9e397792b2aab97f8ae66))
+* **deps:** update dependency cssnano to v10 ([#1410](https://github.com/Lullabot/drainpipe/issues/1410)) ([f6f0b75](https://github.com/Lullabot/drainpipe/commit/f6f0b754467944e1b882bef78097bde1e8464588))
+* **deps:** update dependency sass to v2 ([#1431](https://github.com/Lullabot/drainpipe/issues/1431)) ([f021ba7](https://github.com/Lullabot/drainpipe/commit/f021ba7ad2232fd4da2c411e913017f804169559))
+
 ## [6.5.1](https://github.com/Lullabot/drainpipe/compare/v6.5.0...v6.5.1) (2026-11-30)
 
 
