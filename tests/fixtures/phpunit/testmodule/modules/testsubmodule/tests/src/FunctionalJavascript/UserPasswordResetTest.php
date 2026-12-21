@@ -106,7 +106,7 @@ class UserPasswordResetTest extends WebDriverTestBase {
         $image_path = \Drupal::service('file_system')->realpath($image_file->uri);
 
         // Upload file.
-        $this->getSession()->getPage()->attachFileToField('Picture', $image_path);
+        $this->getSession()->getPage()->attachFileToField('files[user_picture_0]', $image_path);
         $this->assertSession()->waitForButton('Remove');
 
         // Change the forgotten password.

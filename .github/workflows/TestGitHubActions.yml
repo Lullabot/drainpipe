@@ -17,9 +17,12 @@ jobs:
   Test-GitHub-Actions:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - name: Create a Drupal project
-        run: composer create-project drupal/recommended-project . --ignore-platform-reqs
+        run: composer create-project drupal/recommended-project:^${{ matrix.drupal-version }} . --ignore-platform-reqs
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,14 +111,19 @@ jobs:
 
       # The deploy below pushes to a real Pantheon site. Skip it cleanly when the
       # required secrets are absent (e.g. on forks/Dependabot PRs) so the rest of
-      # the job still validates instead of hard-failing.
+      # the job still validates instead of hard-failing. Only one matrix entry
+      # deploys: every entry would target the same pr-N multidev.
       - name: Check Pantheon secrets
         id: pantheon
         env:
           TERMINUS_TOKEN: ${{ secrets.PANTHEON_TERMINUS_TOKEN }}
           SITE_NAME: ${{ vars.PANTHEON_SITE_NAME || secrets.PANTHEON_SITE_NAME }}
+          DRUPAL_VERSION: ${{ matrix.drupal-version }}
         run: |
-          if [ -n "$TERMINUS_TOKEN" ] && [ -n "$SITE_NAME" ]; then
+          if [ "$DRUPAL_VERSION" != "11" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping the live Pantheon deploy on Drupal $DRUPAL_VERSION; the Drupal 11 entry covers it."
+          elif [ -n "$TERMINUS_TOKEN" ] && [ -n "$SITE_NAME" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
