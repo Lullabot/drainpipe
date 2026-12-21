@@ -15,9 +15,12 @@ permissions: {}
 jobs:
   Build:
     runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - name: Create a Drupal project
-        run: composer create-project drupal/recommended-project . --ignore-platform-reqs
+        run: composer create-project drupal/recommended-project:^${{ matrix.drupal-version }} . --ignore-platform-reqs
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,16 +69,19 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
           path: /tmp/drainpipe.zip
 
   Test-Sass-NPM:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |
@@ -139,10 +145,13 @@ jobs:
   Test-Sass-Yarn-Classic:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |
@@ -208,10 +217,13 @@ jobs:
   Test-Sass-Yarn-3:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |
@@ -278,10 +290,13 @@ jobs:
   Test-Sass-Yarn-4:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |
@@ -347,10 +362,13 @@ jobs:
   Test-JavaScript-NPM:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |
@@ -382,10 +400,13 @@ jobs:
   Test-JavaScript-Yarn-Classic:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |
@@ -419,10 +440,13 @@ jobs:
   Test-JavaScript-Yarn-3:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |
@@ -459,10 +483,13 @@ jobs:
   Test-JavaScript-Yarn-4:
     runs-on: ubuntu-26.04
     needs: Build
+    strategy:
+      matrix:
+        drupal-version: [ 10, 11 ]
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-metapackage-build
+          name: test-metapackage-build-${{ matrix.drupal-version }}
 
       - name: Restore Workspace
         run: |

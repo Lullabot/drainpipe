@@ -17,6 +17,10 @@
     <ini name="error_reporting" value="32767"/>
     <!-- Don't fail on deprecation notices -->
     <env name="SYMFONY_DEPRECATIONS_HELPER" value="max[total]=999999&amp;verbose=1" />
+    <!-- Drupal 11.5+ enables project deprecation ignores when the variable
+      above is set, and then requires an ignore file. Older versions ignore
+      this variable. Relative paths are resolved against Drupal's root. -->
+    <env name="DRUPAL_DEPRECATION_FILTER_CONFIG" value='{"projectIgnoreFile":"core/.deprecation-ignore.txt"}'/>
     <!-- Do not limit the amount of memory tests take to run. -->
     <ini name="memory_limit" value="-1"/>
     <!-- Example SIMPLETEST_BASE_URL value: http://localhost -->
