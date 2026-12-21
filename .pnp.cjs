@@ -925,7 +925,7 @@ const RAW_RUNTIME_STATE =
           ["gulp-sourcemaps", "npm:3.0.0"],\
           ["modern-normalize", "npm:3.0.1"],\
           ["postcss", "npm:8.5.33"],\
-          ["sass", "npm:1.108.2"],\
+          ["sass", "npm:2.2.0"],\
           ["yargs", "npm:18.2.0"]\
         ],\
         "linkType": "SOFT"\
@@ -6021,13 +6021,13 @@ const RAW_RUNTIME_STATE =
       }]\
     ]],\
     ["sass", [\
-      ["npm:1.108.2", {\
-        "packageLocation": "../../../../../../runner/cache/others/berry/cache/sass-npm-1.108.2-5fa8c6c24d-10c0.zip/node_modules/sass/",\
+      ["npm:2.2.0", {\
+        "packageLocation": "../../../../../../runner/cache/others/berry/cache/sass-npm-2.2.0-6773e36d49-10c0.zip/node_modules/sass/",\
         "packageDependencies": [\
           ["@parcel/watcher", "npm:2.6.0"],\
           ["chokidar", "npm:5.0.0"],\
           ["immutable", "npm:5.2.1"],\
-          ["sass", "npm:1.108.2"],\
+          ["sass", "npm:2.2.0"],\
           ["source-map-js", "npm:1.2.4"]\
         ],\
         "linkType": "HARD"\

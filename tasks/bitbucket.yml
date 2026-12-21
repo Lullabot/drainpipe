@@ -19,7 +19,7 @@ tasks:
           # Install yq. Only the version is pinned (Renovate bumps it); the SHA-256 is
           # read from the release's checksums file, whose column order is given by
           # checksums_hashes_order.
-          YQ_VERSION=v4.54.3
+          YQ_VERSION=v4.55.1
           yq_base="https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}"
           yq_tmp=$(mktemp -d)
           for f in yq_linux_amd64 checksums checksums_hashes_order; do
