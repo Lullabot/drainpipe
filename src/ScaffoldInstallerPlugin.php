@@ -774,6 +774,13 @@ EOT;
 
         // Install configurable GitHub workflows — non-provider values.
         foreach ($this->extra['drainpipe']['github'] as $key => $value) {
+            // A plain list such as ["TestStatic"] has numeric keys, so its
+            // entries match no option below.
+            if (is_int($key) && is_string($value)) {
+                $this->io->warning(sprintf('🪠 [Drainpipe] extra.drainpipe.github ignores "%1$s" in a plain list. Use an object instead: {"%1$s": true}.', $value));
+                continue;
+            }
+
             // LockfileDiff also accepts a list of lockfile directories.
             if ($key === 'LockfileDiff' && is_array($value)) {
                 if ($value === [] || !array_is_list($value)) {
