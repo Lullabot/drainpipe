@@ -1,0 +1,7 @@
+# This file is managed by Drainpipe and is overwritten on every
+# `composer install` and `composer update`. DDEV merges it over config.yaml.
+# To override it, use a file that DDEV loads later (alphabetical order), such
+# as .ddev/config.project.yaml.
+
+# Use the Node.js version set in .nvmrc.
+nodejs_version: auto
