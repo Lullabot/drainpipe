@@ -61,7 +61,11 @@
   # Validate we have the right nodejs version.
   nodejs -v | grep -q v$NODE_MAJOR
   # Install task
+{% if task_version|default(false) %}
+  TASKFILE={{ task_version }}
+{% else %}
   TASKFILE=$(cat ${TUGBOAT_ROOT}/vendor/lullabot/drainpipe/.taskfile)
+{% endif %}
   sh -c "$(curl --location --fail --silent https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin "${TASKFILE}"
 {% if services.php.type == 'apache-fpm' %}
   a2enmod headers rewrite

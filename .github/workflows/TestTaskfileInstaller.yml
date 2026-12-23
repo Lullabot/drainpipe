@@ -86,6 +86,13 @@ jobs:
           ddev composer install
           [[ "$(ddev task --version)" == "3.44.1" ]]
 
+      - name: Test setting the version in composer.json
+        run: |
+          ddev exec --raw composer config --json --merge extra.drainpipe '{"task": {"version": "3.45.4"}}'
+          ddev composer install
+          [[ "$(cat .ddev/web-build/taskfile)" == "v3.45.4" ]]
+          [[ "$(ddev task --version)" == "3.45.4" ]]
+
       - name: Prove we can upgrade task within task
         run: |
           cp -a drainpipe/tests/fixtures/drainpipe-task-upgrade .
