@@ -699,7 +699,10 @@ configuration:
 ```json
 "extra": {
   "drainpipe": {
-    "github": ["TestStatic", "TestFunctional"]
+    "github": {
+      "TestStatic": true,
+      "TestFunctional": true
+    }
   }
 }
 ```
@@ -717,7 +720,9 @@ workflows for testing.
 ```json
 "extra": {
   "drainpipe": {
-    "github": ["Security"]
+    "github": {
+      "Security": true
+    }
   }
 }
 ```
