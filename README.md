@@ -109,6 +109,43 @@ npx ajv-cli validate -s schema.json -d scaffold/Taskfile.yml
 See [`.github/workflows/ValidateTaskfile.yml`](.github/workflows/ValidateTaskfile.yml)
 for an example of this in use.
 
+### Task version
+
+Drainpipe installs the version of Task it was released with. To use another
+version, set it in your project's `composer.json`:
+
+```json
+{
+    "extra": {
+        "drainpipe": {
+            "task": {
+                "version": "3.48.0"
+            }
+        }
+    }
+}
+```
+
+It must be an exact version, with or without a leading `v`. Drainpipe's tasks are
+only tested with its default version.
+
+Run `composer install` to apply it to `vendor/bin/task`,
+`.ddev/web-build/taskfile`, and the generated Tugboat configuration. If you use
+DDEV, then run `ddev restart` to rebuild the web image with that version.
+
+To use the same version in other places, such as a production Docker image,
+read it from `composer.json`:
+
+```sh
+composer config extra.drainpipe.task.version
+```
+
+A few cases to be aware of:
+- A Task binary already installed at `/usr/local/bin/task` (or in the `PATH` on
+  Windows) is still linked from `vendor/bin`, whatever its version.
+- If you override Tugboat's `php-init.yml.twig` template, copy the "Install task"
+  section from the current template so it uses this setting.
+
 ### Overriding files provided by drainpipe
 
 Drupal scaffolds are core files automatically placed and updated in the project

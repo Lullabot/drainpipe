@@ -454,7 +454,12 @@ class ScaffoldInstallerPlugin implements PluginInterface, EventSubscriberInterfa
             $fs->copy($ddevScaffoldDir . 'task-command.sh', './.ddev/commands/web/task');
             $fs->ensureDirectoryExists('./.ddev/web-build');
             $fs->copy($ddevScaffoldDir . 'drainpipe.Dockerfile', './.ddev/web-build/Dockerfile.drainpipe');
-            $fs->copy($vendor . '/lullabot/drainpipe/.taskfile', './.ddev/web-build/taskfile');
+            $taskVersion = TaskVersion::fromExtra($this->extra);
+            if ($taskVersion !== null) {
+                file_put_contents('./.ddev/web-build/taskfile', $taskVersion . PHP_EOL);
+            } else {
+                $fs->copy($vendor . '/lullabot/drainpipe/.taskfile', './.ddev/web-build/taskfile');
+            }
             if (file_exists('./web/sites/default/settings.ddev.php')) {
                 $settings = file_get_contents('./web/sites/default/settings.ddev.php');
                 if (str_contains($settings, 'environment_indicator.indicator')) {

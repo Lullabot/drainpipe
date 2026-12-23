@@ -153,6 +153,43 @@ class TugboatConfigPluginTest extends TestCase
         $this->assertStringContainsString('ln -snf "${TUGBOAT_ROOT}/web" "${DOCROOT}"', $rendered);
     }
 
+    /**
+     * @dataProvider taskVersionProvider
+     */
+    public function testTaskVersion(array $extra, string $phpInit, string $customInit): void
+    {
+        $this->createProject();
+        file_put_contents('Taskfile.yml', "tasks:\n  tugboat:mariadb:init:\n    cmds: []\n");
+        $plugin = $this->createPlugin($extra);
+        $this->invoke($plugin, 'parseTaskfileCommands');
+        $this->invoke($plugin, 'generateConfigYml', [
+            [
+                'php' => ['type' => 'nginx-fpm', 'image' => 'php', 'default' => true, 'depends' => []],
+                'database' => ['type' => 'mariadb', 'image' => 'mariadb'],
+            ],
+            false,
+            false,
+        ]);
+
+        $config = file_get_contents('.tugboat/config.yml');
+        $this->assertIsArray(\Symfony\Component\Yaml\Yaml::parse($config));
+        $this->assertSame(1, substr_count($config, 'TASKFILE='));
+        $this->assertStringContainsString("TASKFILE=$phpInit\n", $config);
+
+        $script = '.tugboat/scripts/custom-init-command.sh';
+        $this->assertMatchesRegularExpression("/^TASKFILE=$customInit$/m", file_get_contents($script));
+        $this->assertTrue(is_executable($script));
+    }
+
+    public static function taskVersionProvider(): array
+    {
+        $default = '$(cat ${TUGBOAT_ROOT}/vendor/lullabot/drainpipe/.taskfile)';
+        return [
+            'default' => [[], $default, 'v\d+\.\d+\.\d+'],
+            'project version' => [['drainpipe' => ['task' => ['version' => '3.40.1']]], 'v3.40.1', 'v3\.40\.1'],
+        ];
+    }
+
     private function extractVersionFromImage(string $image): string
     {
         $plugin = new TugboatConfigPlugin();

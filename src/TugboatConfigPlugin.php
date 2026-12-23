@@ -201,6 +201,24 @@ class TugboatConfigPlugin implements PluginInterface, EventSubscriberInterface
     }
 
     /**
+     * Set the project's Task version in custom-init-command.sh.
+     *
+     * The script runs in service containers without a vendor directory, so the
+     * version has to be written into it.
+     */
+    private function setCustomInitTaskVersion(): void
+    {
+        $version = TaskVersion::fromExtra($this->extra);
+        if ($version === null) {
+            return;
+        }
+
+        $path = './.tugboat/scripts/custom-init-command.sh';
+        $script = preg_replace('/^TASKFILE=.*$/m', "TASKFILE=$version", file_get_contents($path));
+        file_put_contents($path, $script);
+    }
+
+    /**
      * Parse base services from DDEV main configuration file.
      *
      * @return array Array of core services (webserver, database)
@@ -418,6 +436,7 @@ class TugboatConfigPlugin implements PluginInterface, EventSubscriberInterface
 
         if ($shouldScaffoldInitScript) {
             $this->installScript('custom-init-command.sh');
+            $this->setCustomInitTaskVersion();
         }
 
         // Check for Tugboat-specific tasks for main service (php)
@@ -578,6 +597,7 @@ class TugboatConfigPlugin implements PluginInterface, EventSubscriberInterface
             'pantheon' => $isPantheon,
             'acquia' => $isAcquia,
             'web_root' => $this->getWebRoot(),
+            'task_version' => TaskVersion::fromExtra($this->extra),
         ];
 
         // Generate config.yml

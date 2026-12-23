@@ -37,6 +37,12 @@ class TaskfileInstallerPlugin implements PluginInterface, EventSubscriberInterfa
     {
         $io = $event->getIO();
         $vendorDir = $event->getComposer()->getConfig()->get('vendor-dir');
+        $extra = $event->getComposer()->getPackage()->getExtra();
+
+        // The other plugins also read this setting; only warn about it here.
+        if (TaskVersion::isInvalid($extra)) {
+            $io->warning('🪠 [Drainpipe] extra.drainpipe.task.version must be an exact version, e.g. "3.48.0". Using the default Task version instead.');
+        }
 
         $os = PHP_OS_FAMILY;
         $taskBin = $vendorDir . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'task';
@@ -60,7 +66,8 @@ class TaskfileInstallerPlugin implements PluginInterface, EventSubscriberInterfa
         }
 
         $drainpipeDir = $vendorDir . DIRECTORY_SEPARATOR . 'lullabot' . DIRECTORY_SEPARATOR . 'drainpipe';
-        $version = trim(@file_get_contents($drainpipeDir . DIRECTORY_SEPARATOR . '.taskfile') ?: '');
+        $version = TaskVersion::fromExtra($extra)
+            ?? trim(@file_get_contents($drainpipeDir . DIRECTORY_SEPARATOR . '.taskfile') ?: '');
 
         if ($os === 'Windows') {
             $this->installWindows($binDir, $io, $version);
