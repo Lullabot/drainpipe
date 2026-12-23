@@ -161,6 +161,15 @@ the same Node JS major version. This is set in the `.nvmrc` file, which is
 scaffolded from the Drainpipe's root directory, but can be overriden to use a
 different Node version.
 
+For DDEV, Drainpipe scaffolds `.ddev/config.drainpipe.yaml`, which sets
+`nodejs_version: auto` so that DDEV reads `.nvmrc`. Commit this file, but don't
+edit it, as it's overwritten on every `composer install` and `composer update`.
+Drainpipe doesn't modify your `.ddev/config.yaml`.
+
+DDEV merges `.ddev/config.*.yaml` files over `config.yaml` in alphabetical order,
+so to override a setting from `config.drainpipe.yaml`, use a file that sorts
+after it, such as `.ddev/config.project.yaml`.
+
 ## Renovate Presets
 
 If you are using [Renovate](https://docs.renovatebot.com/) (for automated dependency updates) you can use/extend our Drupal presets by doing the following:

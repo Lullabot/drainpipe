@@ -442,7 +442,7 @@ class ScaffoldInstallerPlugin implements PluginInterface, EventSubscriberInterfa
     }
 
     /**
-     * Installs DDEV custom task command and settings.php file.
+     * Installs DDEV custom task command, configuration, and settings.php file.
      */
     private function installDdevCommand(): void
     {
@@ -468,14 +468,9 @@ EOT;
                 }
             }
 
-            // Configure DDEV to use NodeJS version set in .nvmrc
-            $data = Yaml::parseFile('./.ddev/config.yaml', Yaml::PARSE_OBJECT_FOR_MAP);
-            $data = json_decode(json_encode($data), true);
-            if (!is_array($data)) {
-                $data = [];
-            }
-            $data['nodejs_version'] = 'auto';
-            file_put_contents('./.ddev/config.yaml', Yaml::dump($data, 10, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE));
+            // Configure DDEV to use the Node.js version set in .nvmrc. DDEV merges
+            // this file over the project's config.yaml, which is never modified.
+            $fs->copy($ddevScaffoldDir . 'config.drainpipe.yaml', './.ddev/config.drainpipe.yaml');
         }
     }
 
